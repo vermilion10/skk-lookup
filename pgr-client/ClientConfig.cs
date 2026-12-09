@@ -42,15 +42,24 @@ public sealed class ClientConfig
         AllowTrailingCommas = true,
     };
 
-    public static ClientConfig Load(string path, string? server)
+    public static ClientConfig Read(string path)
     {
         if (!File.Exists(path))
         {
             throw new ClientException($"Config file {Path.GetFullPath(path)} not found; copy pgr-client.example.json and fill it in");
         }
 
-        var config = JsonSerializer.Deserialize<ClientConfig>(File.ReadAllText(path), JsonOptions)
+        return JsonSerializer.Deserialize<ClientConfig>(File.ReadAllText(path), JsonOptions)
             ?? throw new ClientException($"Config file {path} is empty");
+    }
+
+    public bool HasAccount =>
+        !string.IsNullOrWhiteSpace(UserId) && !string.IsNullOrWhiteSpace(SdkToken)
+        && !string.IsNullOrWhiteSpace(DeviceId) && !string.IsNullOrWhiteSpace(PkgId);
+
+    public static ClientConfig Load(string path, string? server)
+    {
+        var config = Read(path);
 
         var serverName = string.IsNullOrWhiteSpace(server) ? config.Server : server;
         if (!string.IsNullOrWhiteSpace(serverName))
@@ -88,6 +97,9 @@ public sealed class ClientConfig
 
         return all;
     }
+
+    public bool KnowsServer(string name) =>
+        AllServers().ContainsKey(name) || (ServerAliases.TryGetValue(name, out var alias) && AllServers().ContainsKey(alias));
 
     private string ResolveServer(string name)
     {

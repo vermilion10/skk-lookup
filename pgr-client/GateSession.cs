@@ -29,6 +29,8 @@ public sealed class GateSession : IAsyncDisposable
 
     public ConcurrentDictionary<string, int> Pushes { get; } = new(StringComparer.Ordinal);
 
+    public bool IsClosed => _readLoop.IsCompleted;
+
     public Action<string>? Log { get; init; }
 
     public static async Task<GateSession> ConnectAsync(GateTicket ticket, HaruCrypt crypt, TimeSpan timeout, Action<string>? log, CancellationToken ct)

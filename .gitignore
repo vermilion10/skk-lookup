@@ -6,6 +6,8 @@ obj/
 *.key
 *.json
 !pgr-client/pgr-client.example.json
+!pgr-web/ui/package.json
+!pgr-web/ui/tsconfig.json
 
 captures/
 pgr-lua/
@@ -13,3 +15,6 @@ pgr-lua/
 *.pcap
 *.pcapng
 decoded*.txt
+
+node_modules/
+pgr-web/wwwroot/

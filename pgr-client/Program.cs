@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using PgrProto;
 
 namespace PgrClient;
 
@@ -32,12 +31,6 @@ public static class Program
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
-    private static readonly Dictionary<int, string> KnownCodes = new()
-    {
-        [20037001] = "player not found",
-        [20037002] = "hidden by the player's privacy settings",
     };
 
     public static async Task<int> Main(string[] args)
@@ -153,33 +146,8 @@ public static class Program
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Action<string>? log = verbose ? message => Console.Error.WriteLine($"[{clock.Elapsed.TotalSeconds,7:0.000}s] {message}") : null;
-        var crypt = HaruCrypt.FromHexFile(ResolveKey(config.KeyFile));
-        var timeout = TimeSpan.FromSeconds(config.TimeoutSeconds);
-
-        Console.Error.WriteLine(config.Server is null ? $"Logging in through {config.LoginServer}" : $"Logging in to {config.Server} through {config.LoginServer}");
-        var ticket = await LoginServer.LoginAsync(config, ct);
-        Console.Error.WriteLine($"Gate {ticket.Host}:{ticket.Port}");
-
-        await using var session = await GateSession.ConnectAsync(ticket, crypt, timeout, log, ct);
-
-        var handshake = await session.CallAsync("HandshakeRequest", Ordered(
-            ("ApplicationVersion", config.ApplicationVersion),
-            ("DocumentVersion", config.DocumentVersion)), ct);
-        RequireSuccess("HandshakeRequest", handshake);
-
-        var login = await session.CallAsync("LoginRequest", Ordered(
-            ("LoginType", config.LoginType),
-            ("PkgId", config.PkgId),
-            ("UserId", config.UserId),
-            ("IsCloudGame", 0),
-            ("Token", ticket.Token),
-            ("DeviceId", config.DeviceId),
-            ("ProjectId", config.ProjectId),
-            ("ClientVersion", config.DocumentVersion),
-            ("LoginPlatform", config.LoginPlatform)), ct);
-        RequireSuccess("LoginRequest", login);
-        Console.Error.WriteLine("Logged in");
-        session.StartHeartbeat(TimeSpan.FromSeconds(Math.Max(1, config.HeartbeatSeconds)));
+        var (session, ticket, login) = await GameLogin.LoginAsync(config, message => Console.Error.WriteLine(message), log, ct);
+        await using var _ = session;
 
         var delay = TimeSpan.FromMilliseconds(Math.Max(0, config.RequestDelayMilliseconds));
 
@@ -196,13 +164,13 @@ public static class Program
                     ["PushesReceived"] = new JsonArray(session.Pushes.Keys.Order(StringComparer.Ordinal).Select(n => (JsonNode?)n).ToArray()),
                 };
             case "detail":
-                return Annotate(await session.CallAsync("QueryPlayerDetailRequest", Ordered(("PlayerId", ids[0])), ct));
+                return Annotate(await session.CallAsync("QueryPlayerDetailRequest", GameLogin.Ordered(("PlayerId", ids[0])), ct));
             case "characters":
-                return Annotate(await session.CallAsync("QueryPlayerCharacterListRequest", Ordered(("PlayerId", ids[0])), ct));
+                return Annotate(await session.CallAsync("QueryPlayerCharacterListRequest", GameLogin.Ordered(("PlayerId", ids[0])), ct));
             case "character":
-                return Annotate(await session.CallAsync("QueryCharacterInfoRequest", Ordered(("PlayerId", ids[0]), ("CharacterId", ids[1])), ct));
+                return Annotate(await session.CallAsync("QueryCharacterInfoRequest", GameLogin.Ordered(("PlayerId", ids[0]), ("CharacterId", ids[1])), ct));
             case "cards":
-                return Annotate(await session.CallAsync("GetPlayerInfoListRequest", Ordered(("Ids", ids)), ct));
+                return Annotate(await session.CallAsync("GetPlayerInfoListRequest", GameLogin.Ordered(("Ids", ids)), ct));
             case "profile":
                 return await ProfileAsync(session, ids[0], withBuilds, delay, log, ct);
             default:
@@ -212,7 +180,7 @@ public static class Program
 
     private static async Task<JsonNode> ProfileAsync(GateSession session, long playerId, bool withBuilds, TimeSpan delay, Action<string>? log, CancellationToken ct)
     {
-        var detail = Annotate(await session.CallAsync("QueryPlayerDetailRequest", Ordered(("PlayerId", playerId)), ct));
+        var detail = Annotate(await session.CallAsync("QueryPlayerDetailRequest", GameLogin.Ordered(("PlayerId", playerId)), ct));
         var result = new JsonObject { ["Detail"] = detail };
         if (GateSession.CodeOf(detail) != 0)
         {
@@ -220,7 +188,7 @@ public static class Program
         }
 
         await PauseAsync(delay, log, ct);
-        var characters = Annotate(await session.CallAsync("QueryPlayerCharacterListRequest", Ordered(("PlayerId", playerId)), ct));
+        var characters = Annotate(await session.CallAsync("QueryPlayerCharacterListRequest", GameLogin.Ordered(("PlayerId", playerId)), ct));
         result["Characters"] = characters;
         if (!withBuilds || GateSession.CodeOf(characters) != 0 || characters["CharacterShows"] is not JsonArray shows)
         {
@@ -237,7 +205,7 @@ public static class Program
 
             await PauseAsync(delay, log, ct);
             builds[characterId.ToString()] = Annotate(await session.CallAsync(
-                "QueryCharacterInfoRequest", Ordered(("PlayerId", playerId), ("CharacterId", characterId)), ct));
+                "QueryCharacterInfoRequest", GameLogin.Ordered(("PlayerId", playerId), ("CharacterId", characterId)), ct));
         }
 
         result["Builds"] = builds;
@@ -255,43 +223,14 @@ public static class Program
         await Task.Delay(delay, ct);
     }
 
-    private static Dictionary<string, object?> Ordered(params (string Key, object? Value)[] fields)
-    {
-        var map = new Dictionary<string, object?>(StringComparer.Ordinal);
-        foreach (var (key, value) in fields)
-        {
-            map.Add(key, value);
-        }
-
-        return map;
-    }
-
-    private static void RequireSuccess(string request, JsonObject reply)
-    {
-        var code = GateSession.CodeOf(reply);
-        if (code is not 0)
-        {
-            throw new ClientException($"{request} was refused with code {code?.ToString() ?? "(none)"}");
-        }
-    }
-
     private static JsonObject Annotate(JsonObject reply)
     {
         if (GateSession.CodeOf(reply) is { } code and not 0)
         {
-            reply["CodeMeaning"] = KnownCodes.GetValueOrDefault(code, "unknown");
+            reply["CodeMeaning"] = GameLogin.MeaningOf(code) ?? "unknown";
             Console.Error.WriteLine($"Server answered code {code} ({reply["CodeMeaning"]})");
         }
 
         return reply;
-    }
-
-    private static string ResolveKey(string? keyFile)
-    {
-        var candidates = keyFile is not null
-            ? [keyFile]
-            : new[] { "haru.key", Path.Combine(AppContext.BaseDirectory, "haru.key") };
-        return candidates.FirstOrDefault(File.Exists)
-            ?? throw new ClientException("No haru.key found; set KeyFile in the config");
     }
 }

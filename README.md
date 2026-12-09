@@ -4,6 +4,7 @@ Tools for looking up public player profiles in certain hack-and-slash game direc
 
 | Tool | What it does |
 |---|---|
+| `pgr-web` | Local web app for looking up players in the browser |
 | `pgr-client` | Logs in like the game client and queries profiles, showcased characters and character builds |
 | `pgr-proto` | Decodes captured game traffic into readable packets |
 | `capture.ps1` | Captures a login with Wireshark, extracts the game connection, decodes it and can fill in the client config |
@@ -12,9 +13,38 @@ these are unofficial tools, not affiliated with orignal developer. Using them ag
 
 ## Requirements
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) for `pgr-web`
+- [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/), to build the `pgr-web` interface
 - [Wireshark](https://www.wireshark.org/) with Npcap, for `capture.ps1`
 - The transport key as a hex file at `pgr-proto/haru.key`. It is not included in this repository.
+
+## pgr-web
+
+A local web app on top of `pgr-client`: search a UID on any server, read the profile card, and open each showcased character's build.
+
+```powershell
+pnpm --dir pgr-web/ui install
+pnpm --dir pgr-web/ui build
+dotnet run --project pgr-web
+```
+
+The build step is needed once, and again after changing the interface. The server opens `http://127.0.0.1:5177` in your browser and only listens on this computer. It uses the same `pgr-client.json` as `pgr-client` (see [Setup](#setup)).
+
+| Option | Description |
+|---|---|
+| `--config <file>` | Config file. Defaults to `pgr-client.json` in the current folder |
+| `--port <n>` | Port to listen on (default 5177) |
+| `--no-browser` | Do not open a browser on start |
+
+- The first lookup on a server logs in to it; later lookups reuse that session, which closes after 5 idle minutes.
+- Requests are spaced by `RequestDelayMilliseconds`, and results are cached for 10 minutes. **Refresh** fetches again.
+- Builds load one at a time, when you open a character.
+- Lookups are linkable: the address keeps the server, UID and open character.
+- Characters, equipment and skills are shown by their game IDs for now.
+
+To work on the interface with live reload, run `dotnet run --project pgr-web -- --no-browser` and `pnpm --dir pgr-web/ui dev`, then open the address Vite prints.
+
+The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`.
 
 ## pgr-client
 
@@ -93,5 +123,3 @@ Starts a capture on the main network adapter, waits while you log in to the game
 | `-Seconds <n>` | Stop the capture after this many seconds |
 | `-Interface <name>` | Capture adapter, if not the main one |
 | `-NoDecode` | Only extract the connection |
-
-
