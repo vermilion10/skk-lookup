@@ -1,0 +1,17 @@
+{
+  "Server": "ap",
+  "Servers": {},
+  "LoginServer": "",
+  "UserId": "",
+  "SdkToken": "",
+  "DeviceId": "",
+  "PkgId": "",
+  "ProjectId": "",
+  "LoginType": 5,
+  "LoginPlatform": 0,
+  "ApplicationVersion": "4.9.0",
+  "DocumentVersion": "4.9.12",
+  "HeartbeatSeconds": 10,
+  "RequestDelayMilliseconds": 500,
+  "TimeoutSeconds": 15
+}

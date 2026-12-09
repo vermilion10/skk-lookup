@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+
+*.key
+*.json
+!pgr-client/pgr-client.example.json
+
+captures/
+pgr-lua/
+*.bin
+*.pcap
+*.pcapng
+decoded*.txt

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>pgr-client</AssemblyName>
+    <RootNamespace>PgrClient</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MessagePack" Version="3.1.9" />
+    <Compile Include="..\pgr-proto\HaruCrypt.cs" Link="Proto\HaruCrypt.cs" />
+    <Compile Include="..\pgr-proto\Frames.cs" Link="Proto\Frames.cs" />
+    <None Include="..\pgr-proto\haru.key" Link="haru.key" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\pgr-proto\haru.key')" />
+  </ItemGroup>
+
+</Project>
