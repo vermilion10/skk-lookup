@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PlayerSummary } from "@/components/PlayerSummary";
 import { CharacterList } from "@/components/CharacterList";
 import { BuildPanel, type BuildState } from "@/components/BuildPanel";
+import { loadPack, Pack, PackContext } from "@/lib/pack";
 
 type Recent = { server: string; uid: string; name: string };
 
@@ -89,6 +90,7 @@ export function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [build, setBuild] = useState<BuildState>({ kind: "idle" });
   const [recent, setRecent] = useState<Recent[]>(readRecent);
+  const [pack, setPack] = useState(() => new Pack(null));
   const playerAbort = useRef<AbortController | null>(null);
   const buildAbort = useRef<AbortController | null>(null);
 
@@ -163,6 +165,7 @@ export function App() {
       .servers()
       .then((c) => {
         setConfig(c);
+        if (c.packAvailable) loadPack().then(setPack);
         const start = initial.current;
         const known = c.servers.some((s) => s.name === start.server);
         const chosen = known ? start.server : (c.defaultServer ?? c.servers[0]?.name ?? "");
@@ -205,6 +208,7 @@ export function App() {
   };
 
   return (
+    <PackContext.Provider value={pack}>
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4 sm:px-6">
       <header className="flex items-center justify-between gap-4 py-4">
         <span className="text-sm font-semibold">Player lookup</span>
@@ -349,9 +353,14 @@ export function App() {
       </main>
 
       <footer className="border-t py-4 text-xs text-muted-foreground">
-        Characters, equipment and skills show game IDs until the asset pack is added. Results are cached for 10 minutes.
+        {pack.loaded
+          ? `Names and icons from the asset pack built ${new Date(pack.data!.builtAt).toLocaleDateString()}. Results are cached for 10 minutes.`
+          : config && !config.packAvailable
+            ? "No asset pack found, so characters, equipment and skills show game IDs. Build one with pgr-pack. Results are cached for 10 minutes."
+            : "Results are cached for 10 minutes."}
       </footer>
     </div>
+    </PackContext.Provider>
   );
 }
 

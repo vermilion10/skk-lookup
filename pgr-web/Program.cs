@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.FileProviders;
 using PgrClient;
 using PgrWeb;
 
 var configPath = "pgr-client.json";
 var port = 5177;
 var openBrowser = true;
+var packPath = "pack";
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -17,16 +19,21 @@ for (var i = 0; i < args.Length; i++)
             port = parsed;
             i++;
             break;
+        case "--pack" when i + 1 < args.Length:
+            packPath = args[++i];
+            break;
         case "--no-browser":
             openBrowser = false;
             break;
         default:
-            Console.Error.WriteLine("Usage: pgr-web [--config <file>] [--port <n>] [--no-browser]");
+            Console.Error.WriteLine("Usage: pgr-web [--config <file>] [--pack <dir>] [--port <n>] [--no-browser]");
             return 2;
     }
 }
 
 configPath = Path.GetFullPath(configPath);
+packPath = Path.GetFullPath(packPath);
+var packAvailable = File.Exists(Path.Combine(packPath, "data.json"));
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot") });
 builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
@@ -39,6 +46,16 @@ var url = $"http://127.0.0.1:{port}";
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+if (packAvailable)
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(packPath),
+        RequestPath = "/pack",
+        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
+            context.File.Name == "data.json" ? "no-cache" : "public, max-age=3600",
+    });
+}
 
 var api = app.MapGroup("/api");
 
@@ -56,6 +73,8 @@ api.MapGet("/servers", () =>
             ["defaultServer"] = config.Server ?? config.AllServers().Keys.FirstOrDefault(),
             ["accountConfigured"] = config.HasAccount,
             ["configPath"] = configPath,
+            ["packAvailable"] = packAvailable,
+            ["packPath"] = packPath,
         });
     }
     catch (ClientException e)
@@ -131,7 +150,7 @@ api.MapGet("/{server}/cards", (string server, string ids, SessionPool pool, Canc
 
 app.MapFallback(async context =>
 {
-    if (context.Request.Path.StartsWithSegments("/api"))
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/pack"))
     {
         context.Response.StatusCode = 404;
         await context.Response.WriteAsJsonAsync(new { error = "unknown endpoint" });
@@ -153,6 +172,7 @@ app.MapFallback(async context =>
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     Console.WriteLine($"pgr-web is running at {url} (config: {configPath})");
+    Console.WriteLine(packAvailable ? $"Asset pack: {packPath}" : $"No asset pack at {packPath}; names and icons are off (build one with pgr-pack)");
     if (openBrowser)
     {
         try

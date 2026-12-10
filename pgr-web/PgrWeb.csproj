@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>pgr-web</AssemblyName>
     <RootNamespace>PgrWeb</RootNamespace>
+    <RunWorkingDirectory>$(MSBuildStartupDirectory)</RunWorkingDirectory>
     <DefaultItemExcludes>$(DefaultItemExcludes);ui\**</DefaultItemExcludes>
   </PropertyGroup>
 

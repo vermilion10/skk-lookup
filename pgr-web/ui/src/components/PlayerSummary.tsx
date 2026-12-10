@@ -1,6 +1,8 @@
 import type { PlayerResponse } from "@/lib/api";
 import { formatAgo, formatNumber, formatUnix } from "@/lib/format";
+import { usePack } from "@/lib/pack";
 import { Button } from "@/components/ui/button";
+import { GameIcon } from "@/components/GameIcon";
 import { RawJson } from "@/components/RawJson";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -13,7 +15,10 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerResponse; onRefresh: () => void; refreshing: boolean }) {
+  const pack = usePack();
   const p = data.player;
+  const portrait = pack.portrait(p.CurrHeadPortraitId);
+  const medals = (p.MedalInfos ?? []).map((m) => pack.medal(m.Id)).filter((m) => m !== null);
   const achievements = p.AchievementDetail;
   const assist = p.AssistCharacterDetail;
   const guild = p.GuildDetail?.GuildId ? p.GuildDetail.GuildName || `Guild ${p.GuildDetail.GuildId}` : "None";
@@ -21,7 +26,9 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
   return (
     <section aria-labelledby="player-name" className="border-b pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-start gap-4">
+          {pack.loaded ? <GameIcon src={portrait?.icon ?? null} alt={portrait ? `Portrait: ${portrait.name}` : ""} className="size-16" /> : null}
+          <div className="min-w-0">
           <h1 id="player-name" className="text-2xl font-semibold tracking-tight">
             {p.Name}
           </h1>
@@ -29,6 +36,7 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
             Lv. {p.Level} · UID {p.Id} · {data.server.toUpperCase()}
           </p>
           {p.Sign ? <p className="mt-3 max-w-prose text-sm">{p.Sign}</p> : null}
+          </div>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span>
@@ -46,9 +54,28 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
         </Fact>
         <Fact label="Likes">{formatNumber(p.Likes)}</Fact>
         <Fact label="Guild">{guild}</Fact>
-        <Fact label="Medals">{formatNumber(p.MedalInfos?.length ?? 0)}</Fact>
+        <Fact label="Medals">
+          {medals.length ? (
+            <span className="flex flex-wrap gap-1">
+              {medals.map((m) => (
+                <img key={m!.name} src={m!.icon ?? undefined} alt={m!.name} title={m!.name} className="size-6 object-contain" />
+              ))}
+            </span>
+          ) : (
+            formatNumber(p.MedalInfos?.length ?? 0)
+          )}
+        </Fact>
         <Fact label="Support character">
-          {assist?.Id ? `${assist.Id} · Lv. ${assist.Level ?? "–"}` : "None"}
+          {assist?.Id ? (
+            <span className="flex items-center gap-2">
+              {pack.loaded ? (
+                <GameIcon src={pack.character(assist.Id, assist.CharacterHeadInfo?.HeadFashionId).headIcon} alt="" className="size-7 rounded-full" />
+              ) : null}
+              {pack.character(assist.Id).fullName} · Lv. {assist.Level ?? "–"}
+            </span>
+          ) : (
+            "None"
+          )}
         </Fact>
         <Fact label="Last login">{formatUnix(p.LastLoginTime)}</Fact>
       </dl>

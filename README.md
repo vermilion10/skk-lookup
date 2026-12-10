@@ -5,6 +5,7 @@ Tools for looking up public player profiles in certain hack-and-slash game direc
 | Tool | What it does |
 |---|---|
 | `pgr-web` | Local web app for looking up players in the browser |
+| `pgr-pack` | Builds the asset pack of names and icons that `pgr-web` shows |
 | `pgr-client` | Logs in like the game client and queries profiles, showcased characters and character builds |
 | `pgr-proto` | Decodes captured game traffic into readable packets |
 | `capture.ps1` | Captures a login with Wireshark, extracts the game connection, decodes it and can fill in the client config |
@@ -17,6 +18,8 @@ these are unofficial tools, not affiliated with orignal developer. Using them ag
 - [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/), to build the `pgr-web` interface
 - [Wireshark](https://www.wireshark.org/) with Npcap, for `capture.ps1`
 - The transport key as a hex file at `pgr-proto/haru.key`. It is not included in this repository.
+- [nugget-dl](https://github.com/vermilion10/nugget-dl) and a game install, for `pgr-pack`
+- Configure nugget-dl first using its [setup instructions](https://github.com/vermilion10/nugget-dl#setup).
 
 ## pgr-web
 
@@ -33,6 +36,7 @@ The build step is needed once, and again after changing the interface. The serve
 | Option | Description |
 |---|---|
 | `--config <file>` | Config file. Defaults to `pgr-client.json` in the current folder |
+| `--pack <dir>` | Asset pack folder. Defaults to `pack` in the current folder |
 | `--port <n>` | Port to listen on (default 5177) |
 | `--no-browser` | Do not open a browser on start |
 
@@ -40,11 +44,32 @@ The build step is needed once, and again after changing the interface. The serve
 - Requests are spaced by `RequestDelayMilliseconds`, and results are cached for 10 minutes. **Refresh** fetches again.
 - Builds load one at a time, when you open a character.
 - Lookups are linkable: the address keeps the server, UID and open character.
-- Characters, equipment and skills are shown by their game IDs for now.
+- With an asset pack (see [pgr-pack](#pgr-pack)), characters, ranks, grades, weapons, memories with their set bonuses, CUBs, skills, portraits and medals show their names and icons. Without one, they show game IDs.
 
 To work on the interface with live reload, run `dotnet run --project pgr-web -- --no-browser` and `pnpm --dir pgr-web/ui dev`, then open the address Vite prints.
 
 The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`.
+
+## pgr-pack
+
+Builds the asset pack for `pgr-web` from a game install, using nugget-dl to read the game files: names come from the game's tables, and icons are extracted as WebP.
+
+```powershell
+dotnet run --project pgr-pack -- --asset-tool <path to the nugget-dl CLI> --game-dir "<game install folder>"
+```
+
+The pack is written to `pack/` (about 20 MB). Rebuild it after a game update. The first run also builds the asset index, which takes a few minutes; later runs reuse it.
+
+| Option | Description |
+|---|---|
+| `--asset-tool <file>` | nugget-dl CLI executable. Can also be set with the `ASSET_TOOL` environment variable |
+| `--game-dir <dir>` | Read from a local game install |
+| `--preset <name>` | Read from a download server instead, e.g. `global` |
+| `--out <dir>` | Output folder (default `pack`) |
+| `--rescan` | Rebuild the asset index first, e.g. after a game update |
+| `--keep-work` | Keep the extracted tables and images in `pack/.work` |
+
+Icons the game files don't contain are left out and listed in `pack/missing-icons.txt`.
 
 ## pgr-client
 

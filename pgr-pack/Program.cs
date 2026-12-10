@@ -1,0 +1,462 @@
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace PgrPack;
+
+public static class Program
+{
+    private static readonly string[] TableBundles =
+    [
+        "assets/temp/bytes/share/character.ab",
+        "assets/temp/bytes/share/character/grade.ab",
+        "assets/temp/bytes/share/equip.ab",
+        "assets/temp/bytes/share/fashion.ab",
+        "assets/temp/bytes/share/headportrait.ab",
+        "assets/temp/bytes/share/medal.ab",
+        "assets/temp/bytes/share/partner.ab",
+        "assets/temp/bytes/client/character.ab",
+        "assets/temp/bytes/client/character/skill.ab",
+        "assets/temp/bytes/client/equip.ab",
+    ];
+
+    private static readonly string[] ImageExtensions = [".png", ".jpg", ".tga"];
+
+    public static async Task<int> Main(string[] args)
+    {
+        string? assetTool = Environment.GetEnvironmentVariable("ASSET_TOOL");
+        string? gameDir = null;
+        string? preset = null;
+        var output = "pack";
+        var rescan = false;
+        var keepWork = false;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--asset-tool" when i + 1 < args.Length:
+                    assetTool = args[++i];
+                    break;
+                case "--game-dir" when i + 1 < args.Length:
+                    gameDir = args[++i];
+                    break;
+                case "--preset" when i + 1 < args.Length:
+                    preset = args[++i];
+                    break;
+                case "--out" when i + 1 < args.Length:
+                    output = args[++i];
+                    break;
+                case "--rescan":
+                    rescan = true;
+                    break;
+                case "--keep-work":
+                    keepWork = true;
+                    break;
+                default:
+                    return Usage();
+            }
+        }
+
+        if (assetTool is null || (gameDir is null) == (preset is null))
+        {
+            return Usage();
+        }
+
+        if (!File.Exists(assetTool))
+        {
+            Console.Error.WriteLine($"asset tool not found at {assetTool}; build it and pass the path to NuggetDl.Cli.exe");
+            return 1;
+        }
+
+        string[] source = gameDir is not null ? ["--primary", "local", "--game-dir", gameDir] : ["--preset", preset!];
+        output = Path.GetFullPath(output);
+        var work = Path.Combine(output, ".work");
+        var clock = Stopwatch.StartNew();
+
+        try
+        {
+            if (Directory.Exists(work))
+            {
+                Directory.Delete(work, true);
+            }
+
+            Directory.CreateDirectory(work);
+
+            Console.WriteLine("Extracting tables");
+            await RunAsync(assetTool, ["extract", .. TableBundles, "--output", Path.Combine(work, "tables"), .. source], quiet: true);
+
+            var assetIndex = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nugget-dl", "asset-index.tsv");
+            if (rescan || !File.Exists(assetIndex))
+            {
+                Console.WriteLine("Building the asset index (scan-assets)");
+                await RunAsync(assetTool, ["scan-assets", .. source], quiet: false);
+            }
+
+            Console.WriteLine("Reading tables");
+            var builder = new PackBuilder(Path.Combine(work, "tables", "assets", "temp", "bytes"));
+            var data = builder.Build();
+
+            var assetList = Path.Combine(work, "icons.txt");
+            await File.WriteAllLinesAsync(assetList, builder.Icons.Keys.Order(StringComparer.Ordinal));
+            Console.WriteLine($"Extracting {builder.Icons.Count} icons");
+            var images = Path.Combine(work, "images");
+            var iconExit = await RunAsync(assetTool, ["extract", "--asset-list", assetList, "--output", images, .. source], quiet: true, allowFailure: true);
+
+            var iconsDir = Path.Combine(output, "icons");
+            if (Directory.Exists(iconsDir))
+            {
+                Directory.Delete(iconsDir, true);
+            }
+
+            var copied = 0;
+            var missing = new List<string>();
+            foreach (var (asset, uses) in builder.Icons)
+            {
+                var extracted = Path.Combine(images, Path.ChangeExtension(asset, ".webp").Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(extracted))
+                {
+                    missing.Add(asset);
+                    foreach (var (node, key) in uses)
+                    {
+                        node[key] = null;
+                    }
+
+                    continue;
+                }
+
+                var relative = PackBuilder.IconUrl(asset);
+                var destination = Path.Combine(output, relative.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(extracted, destination, true);
+                copied++;
+            }
+
+            data["builtAt"] = DateTimeOffset.Now;
+            data["iconCount"] = copied;
+            var json = data.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            await File.WriteAllTextAsync(Path.Combine(output, "data.json"), json);
+            await File.WriteAllLinesAsync(Path.Combine(output, "missing-icons.txt"), missing.Order(StringComparer.Ordinal));
+
+            foreach (var (table, count) in builder.Counts)
+            {
+                Console.WriteLine($"  {table,-22} {count,6}");
+            }
+
+            Console.WriteLine($"Wrote {Path.Combine(output, "data.json")} and {copied} icons in {clock.Elapsed.TotalSeconds:0} s");
+            if (missing.Count > 0)
+            {
+                Console.WriteLine($"{missing.Count} icons were not found in the game files (listed in missing-icons.txt) and are left out");
+            }
+
+            if (iconExit != 0 && missing.Count == 0)
+            {
+                Console.Error.WriteLine("The asset tool reported errors while extracting icons; check its output above");
+            }
+
+            return 0;
+        }
+        catch (Exception e) when (e is PackException or InvalidDataException or IOException)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+        finally
+        {
+            if (!keepWork && Directory.Exists(work))
+            {
+                Directory.Delete(work, true);
+            }
+        }
+    }
+
+    private static int Usage()
+    {
+        Console.Error.WriteLine("Usage: pgr-pack --asset-tool <NuggetDl.Cli.exe> (--game-dir <install> | --preset <name>) [--out <dir>] [--rescan] [--keep-work]");
+        Console.Error.WriteLine("The asset tool path can also come from the ASSET_TOOL environment variable.");
+        return 2;
+    }
+
+    private static async Task<int> RunAsync(string exe, string[] arguments, bool quiet, bool allowFailure = false)
+    {
+        var info = new ProcessStartInfo(exe)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(info) ?? throw new PackException($"Could not start {exe}");
+        var errors = new List<string>();
+        var stdout = Task.Run(async () =>
+        {
+            while (await process.StandardOutput.ReadLineAsync() is { } line)
+            {
+                if (!quiet)
+                {
+                    Console.WriteLine($"  {line}");
+                }
+            }
+        });
+        var stderr = Task.Run(async () =>
+        {
+            while (await process.StandardError.ReadLineAsync() is { } line)
+            {
+                if (line.StartsWith("Patch source", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                lock (errors)
+                {
+                    errors.Add(line);
+                }
+
+                if (!quiet)
+                {
+                    Console.Error.WriteLine($"  {line}");
+                }
+            }
+        });
+
+        await process.WaitForExitAsync();
+        await Task.WhenAll(stdout, stderr);
+
+        if (process.ExitCode != 0 && !allowFailure)
+        {
+            if (quiet)
+            {
+                foreach (var line in errors.TakeLast(10))
+                {
+                    Console.Error.WriteLine($"  {line}");
+                }
+            }
+
+            throw new PackException($"asset tool {arguments[0]} failed with exit code {process.ExitCode}");
+        }
+
+        return process.ExitCode;
+    }
+
+    internal static bool IsImagePath(string value) =>
+        value.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)
+        && ImageExtensions.Any(extension => value.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+}
+
+public sealed class PackException(string message) : Exception(message);
+
+public sealed class PackBuilder(string tablesRoot)
+{
+    private const string TexturePrefix = "assets/product/texture/";
+
+    public Dictionary<string, List<(JsonObject Node, string Key)>> Icons { get; } = new(StringComparer.Ordinal);
+
+    public List<(string Table, int Count)> Counts { get; } = [];
+
+    public static string IconUrl(string asset)
+    {
+        var path = asset.StartsWith(TexturePrefix, StringComparison.Ordinal) ? asset[TexturePrefix.Length..] : asset;
+        return "icons/" + Path.ChangeExtension(path, ".webp");
+    }
+
+    public JsonObject Build()
+    {
+        var elements = Map(Load("client/character/characterelement.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "ElementName");
+            Icon(o, "icon", t.Get(r, "Icon"));
+        });
+
+        var ranks = Map(Load("client/character/characterqualityicon.csv"), "Quality", (t, r, o) =>
+        {
+            o["label"] = t.Get(r, "Desc");
+            Icon(o, "icon", t.Get(r, "Icon"));
+        });
+
+        var grades = new JsonObject();
+        var gradeTable = Load("share/character/grade/charactergrade.csv");
+        foreach (var row in gradeTable.Rows)
+        {
+            var characterId = gradeTable.Get(row, "CharacterId");
+            if (grades[characterId] is not JsonObject perCharacter)
+            {
+                perCharacter = new JsonObject();
+                grades[characterId] = perCharacter;
+            }
+
+            var grade = new JsonObject { ["name"] = gradeTable.Get(row, "GradeName") };
+            Icon(grade, "icon", gradeTable.Get(row, "GradeIcon"));
+            perCharacter[gradeTable.Get(row, "Grade")] = grade;
+        }
+
+        var characters = Map(Load("share/character/character.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            o["tradeName"] = t.Get(r, "TradeName");
+            o["element"] = Number(t.Get(r, "Element"));
+            o["defaultFashionId"] = Number(t.Get(r, "DefaultNpcFashtionId"));
+            o["code"] = t.Get(r, "Code");
+        });
+
+        foreach (var (id, node) in characters)
+        {
+            if (node is JsonObject character && grades.TryGetPropertyValue(id, out var characterGrades) && characterGrades is not null)
+            {
+                grades.Remove(id);
+                character["grades"] = characterGrades;
+            }
+        }
+
+        var fashions = Map(Load("share/fashion/fashion.csv"), "Id", (t, r, o) =>
+        {
+            o["characterId"] = Number(t.Get(r, "CharacterId"));
+            o["name"] = t.Get(r, "Name");
+            Icon(o, "headIcon", t.Get(r, "RoundnessHeadIcon"));
+            Icon(o, "portrait", t.Get(r, "BigHeadIcon"));
+        });
+
+        var suitTable = Load("share/equip/equipsuit.csv");
+        var suits = Map(suitTable, "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            Icon(o, "icon", t.Get(r, "IconPath"));
+            var bonuses = new JsonArray();
+            for (var i = 0; i < 6; i++)
+            {
+                var text = t.Get(r, $"SkillDescription[{i}]");
+                if (text.Length > 0)
+                {
+                    bonuses.Add(new JsonObject { ["pieces"] = i + 1, ["text"] = text });
+                }
+            }
+
+            o["bonuses"] = bonuses;
+        });
+
+        var equipRes = Load("client/equip/equipres.csv");
+        var iconByEquip = equipRes.Rows.ToDictionary(row => equipRes.Get(row, "Id"), row => equipRes.Get(row, "IconPath"), StringComparer.Ordinal);
+        var equips = Map(Load("share/equip/equip.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            o["type"] = Number(t.Get(r, "Type"));
+            o["site"] = Number(t.Get(r, "Site"));
+            o["star"] = Number(t.Get(r, "Quality"));
+            o["suitId"] = Number(t.Get(r, "SuitId"));
+            o["characterId"] = Number(t.Get(r, "CharacterId"));
+            Icon(o, "icon", iconByEquip.GetValueOrDefault(t.Get(r, "Id"), ""));
+        });
+
+        var partners = Map(Load("share/partner/partner.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            o["description"] = t.Get(r, "Desc");
+            Icon(o, "icon", t.Get(r, "Icon"));
+        });
+
+        var portraits = Map(Load("share/headportrait/headportrait.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            o["type"] = Number(t.Get(r, "Type"));
+            Icon(o, "icon", t.Get(r, "ImgSrc"));
+        });
+
+        var medals = Map(Load("share/medal/medal.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            Icon(o, "icon", t.Get(r, "MedalIcon"));
+        });
+
+        var detail = Load("client/character/skill/characterskillupgradedetail.csv");
+        var skillIcons = detail.Rows
+            .GroupBy(row => detail.Get(row, "RefId"), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => detail.Get(group.First(), "Icon"), StringComparer.Ordinal);
+        var upgrades = Load("client/character/skill/characterskillupgradedes.csv");
+        var skills = new JsonObject();
+        foreach (var row in upgrades.Rows.OrderBy(row => int.TryParse(upgrades.Get(row, "Level"), out var level) ? level : int.MaxValue))
+        {
+            var skillId = upgrades.Get(row, "SkillId");
+            if (skillId.Length == 0 || skills.ContainsKey(skillId))
+            {
+                continue;
+            }
+
+            var skill = new JsonObject { ["name"] = upgrades.Get(row, "Name") };
+            Icon(skill, "icon", skillIcons.GetValueOrDefault(upgrades.Get(row, "RefId"), ""));
+            skills[skillId] = skill;
+        }
+
+        Counts.Add(("skills", skills.Count));
+
+        return new JsonObject
+        {
+            ["elements"] = elements,
+            ["ranks"] = ranks,
+            ["characters"] = characters,
+            ["fashions"] = fashions,
+            ["equips"] = equips,
+            ["suits"] = suits,
+            ["partners"] = partners,
+            ["portraits"] = portraits,
+            ["medals"] = medals,
+            ["skills"] = skills,
+        };
+    }
+
+    private Table Load(string relative)
+    {
+        var path = Path.Combine(tablesRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(path))
+        {
+            throw new PackException($"Table {relative} was not extracted; the game files may have changed layout");
+        }
+
+        return Table.Read(path);
+    }
+
+    private JsonObject Map(Table table, string key, Action<Table, string[], JsonObject> fill)
+    {
+        var result = new JsonObject();
+        foreach (var row in table.Rows)
+        {
+            var id = table.Get(row, key);
+            if (id.Length == 0 || result.ContainsKey(id))
+            {
+                continue;
+            }
+
+            var node = new JsonObject();
+            fill(table, row, node);
+            result[id] = node;
+        }
+
+        Counts.Add((table.Name, result.Count));
+        return result;
+    }
+
+    private void Icon(JsonObject node, string key, string tablePath)
+    {
+        if (!Program.IsImagePath(tablePath))
+        {
+            node[key] = null;
+            return;
+        }
+
+        var asset = tablePath.Trim().Replace('\\', '/').ToLowerInvariant();
+        node[key] = IconUrl(asset);
+        if (!Icons.TryGetValue(asset, out var uses))
+        {
+            uses = [];
+            Icons[asset] = uses;
+        }
+
+        uses.Add((node, key));
+    }
+
+    private static JsonNode? Number(string value) =>
+        long.TryParse(value, out var number) ? JsonValue.Create(number) : null;
+}

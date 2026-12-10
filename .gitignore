@@ -18,3 +18,5 @@ decoded*.txt
 
 node_modules/
 pgr-web/wwwroot/
+
+pack/

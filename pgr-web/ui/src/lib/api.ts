@@ -5,6 +5,8 @@ export type ServersResponse = {
   defaultServer: string | null;
   accountConfigured: boolean;
   configPath: string;
+  packAvailable: boolean;
+  packPath: string;
 };
 
 export type SessionStatus = {
