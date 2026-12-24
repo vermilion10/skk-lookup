@@ -17,7 +17,23 @@ export type PackData = {
       grades?: Record<string, { name: string; icon: Icon }>;
     }
   >;
-  fashions: Record<string, { characterId: number | null; name: string; headIcon: Icon; portrait: Icon }>;
+  fashions: Record<
+    string,
+    {
+      characterId: number | null;
+      name: string;
+      headIcon: Icon;
+      portrait: Icon;
+      icon?: Icon;
+      quality?: number | null;
+      from?: string | null;
+      colorId?: number;
+    }
+  >;
+  weaponCoatings?: Record<
+    string,
+    { name: string; description: string; quality: number | null; icon: Icon; from?: string | null; until?: string | null }
+  >;
   equips: Record<
     string,
     { name: string; type: number | null; site: number | null; star: number | null; suitId: number | null; icon: Icon }
@@ -30,7 +46,10 @@ export type PackData = {
   portraits: Record<string, { name: string; type: number | null; icon: Icon }>;
   medals: Record<string, { name: string; icon: Icon }>;
   nameplates?: Record<string, { name: string; description: string; text: string | null; outline: string | null; icon: Icon }>;
-  titles?: Record<string, { name: string; icon: Icon }>;
+  titles?: Record<
+    string,
+    { name: string; icon: Icon; image?: Icon; description?: string; priority?: number | null; showScore?: boolean }
+  >;
   skills: Record<string, { name: string; icon: Icon; group?: number; order?: number }>;
   skillGroups?: Record<string, { name: string }>;
 };
@@ -42,6 +61,28 @@ export type NameplateView = {
   outline: string | null;
   icon: string | null;
 };
+
+export type OutfitView = {
+  id: number;
+  name: string;
+  detail: string | null;
+  quality: number | null;
+  icon: string | null;
+  owned: boolean;
+};
+
+const GENERIC_OUTFIT_QUALITY = 2;
+
+function isAvailable(from: string | null | undefined, until?: string | null) {
+  const now = Date.now();
+  return (!from || Date.parse(from) <= now) && (!until || Date.parse(until) >= now);
+}
+
+function unknownOutfits(ids: Set<number>, known: Record<string, unknown>): OutfitView[] {
+  return [...ids]
+    .filter((id) => !known[id])
+    .map((id) => ({ id, name: String(id), detail: null, quality: null, icon: null, owned: true }));
+}
 
 export type CharacterView = {
   name: string;
@@ -135,6 +176,44 @@ export class Pack {
   title(id: number | undefined) {
     const t = id ? this.data?.titles?.[id] : undefined;
     return t ? { name: t.name, icon: this.url(t.icon) } : null;
+  }
+
+  collectible(id: number) {
+    const t = this.data?.titles?.[id];
+    return {
+      name: t?.name ?? String(id),
+      description: t?.description ?? "",
+      image: this.url(t?.image ?? t?.icon),
+      priority: t?.priority ?? null,
+      showScore: t?.showScore ?? false,
+    };
+  }
+
+  outfits(owned: { ids: Set<number>; colors: Set<number> }): OutfitView[] {
+    const fashions = this.data?.fashions ?? {};
+    const known = Object.entries(fashions)
+      .map(([key, f]) => ({ id: Number(key), f, owned: f.colorId ? owned.colors.has(f.colorId) : owned.ids.has(Number(key)) }))
+      .filter(({ f, owned }) => (f.quality ?? 0) > GENERIC_OUTFIT_QUALITY && (owned || isAvailable(f.from)))
+      .sort((a, b) => (b.f.quality ?? 0) - (a.f.quality ?? 0) || (b.f.characterId ?? 0) - (a.f.characterId ?? 0) || b.id - a.id)
+      .map(({ id, f, owned }) => ({
+        id,
+        name: f.name,
+        detail: f.characterId ? this.character(f.characterId).fullName : null,
+        quality: f.quality ?? null,
+        icon: this.url(f.icon),
+        owned,
+      }));
+    return [...known, ...unknownOutfits(owned.ids, fashions)];
+  }
+
+  coatings(owned: Set<number>): OutfitView[] {
+    const coatings = this.data?.weaponCoatings ?? {};
+    const known = Object.entries(coatings)
+      .map(([key, c]) => ({ id: Number(key), c, owned: owned.has(Number(key)) }))
+      .filter(({ c, owned }) => owned || isAvailable(c.from, c.until))
+      .sort((a, b) => (b.c.quality ?? 0) - (a.c.quality ?? 0) || b.id - a.id)
+      .map(({ id, c, owned }) => ({ id, name: c.name, detail: c.description || null, quality: c.quality, icon: this.url(c.icon), owned }));
+    return [...known, ...unknownOutfits(owned, coatings)];
   }
 
   medal(id: number | undefined) {

@@ -117,6 +117,23 @@ export type BuildResponse = {
   build: CharacterBuild;
 };
 
+export type Visibility = "everyone" | "friends" | "hidden";
+
+type SectionResponse = { server: string; uid: number; fetchedAt: string; cached: boolean };
+
+export type CollectionResponse = SectionResponse & {
+  visibility: Visibility;
+  titles: { Id: number; Quality?: number; Score?: number; Time?: number }[];
+};
+
+export type OutfitsResponse = SectionResponse & {
+  outfitsVisibility: Visibility;
+  outfits: number[];
+  outfitColors: Record<string, number[]> | null;
+  coatingsVisibility: Visibility;
+  coatings: number[];
+};
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: number) {
     super(message);
@@ -145,6 +162,10 @@ export const api = {
   status: () => get<SessionStatus[]>("/api/status"),
   player: (server: string, uid: string, refresh: boolean, signal?: AbortSignal) =>
     get<PlayerResponse>(`/api/${encodeURIComponent(server)}/players/${uid}${refresh ? "?refresh=true" : ""}`, signal),
+  collection: (server: string, uid: string, refresh: boolean, signal?: AbortSignal) =>
+    get<CollectionResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/collection${refresh ? "?refresh=true" : ""}`, signal),
+  outfits: (server: string, uid: string, refresh: boolean, signal?: AbortSignal) =>
+    get<OutfitsResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/outfits${refresh ? "?refresh=true" : ""}`, signal),
   build: (server: string, uid: string, characterId: number, refresh: boolean, signal?: AbortSignal) =>
     get<BuildResponse>(
       `/api/${encodeURIComponent(server)}/players/${uid}/characters/${characterId}${refresh ? "?refresh=true" : ""}`,

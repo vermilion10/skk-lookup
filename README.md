@@ -43,12 +43,13 @@ The build step is needed once, and again after changing the interface. The serve
 - The first lookup on a server logs in to it; later lookups reuse that session, which closes after 5 idle minutes.
 - Requests are spaced by `RequestDelayMilliseconds`, and results are cached for 10 minutes. **Refresh** fetches again.
 - Builds load one at a time, when you open a character.
+- The **Collection** and **Outfits** tabs show a player's collectibles, character outfits and weapon coatings, and load when opened. Sections the player shows to friends only or keeps private are not requested.
 - Lookups are linkable: the address keeps the server, UID and open character.
 - With an asset pack (see [pgr-pack](#pgr-pack)), names and icons replace game IDs throughout. Profiles show the portrait frame, nameplate, tower title and medals. Builds show the weapon with its resonances and Harmony, the six memories with their resonances and set bonuses, the CUB with its equipped skills, and skills grouped as in the game.
 
 To work on the interface with live reload, run `dotnet run --project pgr-web -- --no-browser` and `pnpm --dir pgr-web/ui dev`, then open the address Vite prints.
 
-The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`.
+The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>`, `/api/<server>/players/<uid>/collection`, `/api/<server>/players/<uid>/outfits` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`.
 
 ## pgr-pack
 
@@ -58,7 +59,7 @@ Builds the asset pack for `pgr-web` from a game install, using nugget-dl to read
 dotnet run --project pgr-pack -- --asset-tool <path to NuggetDl.Cli.exe> --game-dir "<game install folder>"
 ```
 
-The pack is written to `pack/` (about 25 MB). Rebuild it after a game update. The first run also builds nugget-dl's bundle name catalog and asset index, which takes a few minutes; later runs reuse them until the game is updated.
+The pack is written to `pack/` (about 40 MB). Rebuild it after a game update. The first run also builds nugget-dl's bundle name catalog and asset index, which takes a few minutes; later runs reuse them until the game is updated.
 
 | Option | Description |
 |---|---|

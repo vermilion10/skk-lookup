@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Collection } from "@/components/Collection";
+import { Outfits } from "@/components/Outfits";
 import { PlayerSummary } from "@/components/PlayerSummary";
+import { ProfileTabs } from "@/components/ProfileTabs";
 import { SplitPanes } from "@/components/SplitPanes";
 import { CharacterList } from "@/components/CharacterList";
 import { BuildPanel, type BuildState } from "@/components/BuildPanel";
@@ -330,26 +333,48 @@ export function App() {
               refreshing={player.refreshing}
               onRefresh={() => lookup(player.data.server, String(player.data.uid), { refresh: true, character: selected, push: false })}
             />
-            <SplitPanes>
-              <section aria-labelledby="characters-heading">
-                <h2 id="characters-heading" className="mb-3 text-sm font-semibold">
-                  Showcased characters <span className="font-normal text-muted-foreground">{player.data.characters.length}</span>
-                </h2>
-                <CharacterList
-                  key={`${player.data.server}-${player.data.uid}`}
-                  characters={player.data.characters}
-                  selected={selected}
-                  onSelect={selectCharacter}
-                  message={player.data.charactersMessage}
-                />
-              </section>
-              <section aria-label="Character build">
-                <BuildPanel
-                  state={build}
-                  onRefresh={() => selected && loadBuild(player.data.server, String(player.data.uid), selected, true)}
-                />
-              </section>
-            </SplitPanes>
+            <ProfileTabs
+              key={`${player.data.server}-${player.data.uid}`}
+              tabs={[
+                {
+                  id: "characters",
+                  label: "Characters",
+                  keepMounted: true,
+                  content: (
+                    <SplitPanes>
+                      <section aria-labelledby="characters-heading">
+                        <h2 id="characters-heading" className="mb-3 text-sm font-semibold">
+                          Showcased characters <span className="font-normal text-muted-foreground">{player.data.characters.length}</span>
+                        </h2>
+                        <CharacterList
+                          key={`${player.data.server}-${player.data.uid}`}
+                          characters={player.data.characters}
+                          selected={selected}
+                          onSelect={selectCharacter}
+                          message={player.data.charactersMessage}
+                        />
+                      </section>
+                      <section aria-label="Character build">
+                        <BuildPanel
+                          state={build}
+                          onRefresh={() => selected && loadBuild(player.data.server, String(player.data.uid), selected, true)}
+                        />
+                      </section>
+                    </SplitPanes>
+                  ),
+                },
+                {
+                  id: "collection",
+                  label: "Collection",
+                  content: <Collection server={player.data.server} uid={String(player.data.uid)} onSettled={refreshSessions} />,
+                },
+                {
+                  id: "outfits",
+                  label: "Outfits",
+                  content: <Outfits server={player.data.server} uid={String(player.data.uid)} onSettled={refreshSessions} />,
+                },
+              ]}
+            />
           </>
         )}
       </main>

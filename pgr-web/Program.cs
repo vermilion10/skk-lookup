@@ -4,6 +4,8 @@ using Microsoft.Extensions.FileProviders;
 using PgrClient;
 using PgrWeb;
 
+const string Everyone = "everyone";
+
 var configPath = "pgr-client.json";
 var port = 5177;
 var openBrowser = true;
@@ -86,27 +88,79 @@ api.MapGet("/servers", () =>
 api.MapGet("/status", (SessionPool pool) => Results.Json(pool.Status()));
 
 api.MapGet("/{server}/players/{uid:long}", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
-    Lookup(server, pool, async config => await cache.GetOrAddAsync($"{config.LoginServer}|player|{uid}", refresh == true, async () =>
+    Lookup(server, pool, config => LoadPlayer(config, server, uid, refresh == true, pool, cache, ct)));
+
+api.MapGet("/{server}/players/{uid:long}/collection", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
+    Lookup(server, pool, async config =>
     {
-        var detail = await pool.CallAsync(server, "QueryPlayerDetailRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
-        if (GameError(detail) is { } error)
+        var player = await LoadPlayer(config, server, uid, false, pool, cache, ct);
+        if (player["error"] is not null)
         {
-            return error;
+            return player;
         }
 
-        var characters = await pool.CallAsync(server, "QueryPlayerCharacterListRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
-        var charactersCode = GateSession.CodeOf(characters) ?? 0;
-        return new JsonObject
+        var visibility = VisibilityOf(player, "TitleType");
+        if (visibility != Everyone)
         {
-            ["server"] = server,
-            ["uid"] = uid,
-            ["fetchedAt"] = DateTimeOffset.Now,
-            ["player"] = detail["Detail"]?.DeepClone(),
-            ["characters"] = characters["CharacterShows"]?.DeepClone() ?? new JsonArray(),
-            ["charactersCode"] = charactersCode,
-            ["charactersMessage"] = charactersCode == 0 ? null : GameLogin.MeaningOf(charactersCode) ?? $"server answered code {charactersCode}",
-        };
-    })));
+            return Section(server, uid, ("visibility", visibility), ("titles", new JsonArray()));
+        }
+
+        return await cache.GetOrAddAsync($"{config.LoginServer}|collection|{uid}", refresh == true, async () =>
+        {
+            var reply = await pool.CallAsync(server, "QueryPlayerTitleRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
+            return GameError(reply) ?? Section(server, uid, ("visibility", visibility), ("titles", reply["Titles"]?.DeepClone() ?? new JsonArray()));
+        });
+    }));
+
+api.MapGet("/{server}/players/{uid:long}/outfits", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
+    Lookup(server, pool, async config =>
+    {
+        var player = await LoadPlayer(config, server, uid, false, pool, cache, ct);
+        if (player["error"] is not null)
+        {
+            return player;
+        }
+
+        var characterVisibility = VisibilityOf(player, "FashionType");
+        var weaponVisibility = VisibilityOf(player, "WeaponFashionType");
+        return await cache.GetOrAddAsync($"{config.LoginServer}|outfits|{uid}|{characterVisibility}|{weaponVisibility}", refresh == true, async () =>
+        {
+            JsonNode outfits = new JsonArray();
+            JsonNode? colors = null;
+            JsonNode coatings = new JsonArray();
+            if (characterVisibility == Everyone)
+            {
+                var reply = await pool.CallAsync(server, "QueryPlayerFashionRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
+                if (GameError(reply) is { } error)
+                {
+                    return error;
+                }
+
+                outfits = reply["Fashions"]?.DeepClone() ?? outfits;
+                colors = reply["FashionColors"]?.DeepClone();
+            }
+
+            if (weaponVisibility == Everyone)
+            {
+                var reply = await pool.CallAsync(server, "QueryPlayerWeaponFashionRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
+                if (GameError(reply) is { } error)
+                {
+                    return error;
+                }
+
+                coatings = reply["WeaponFashions"]?.DeepClone() ?? coatings;
+            }
+
+            return Section(
+                server,
+                uid,
+                ("outfitsVisibility", characterVisibility),
+                ("outfits", outfits),
+                ("outfitColors", colors),
+                ("coatingsVisibility", weaponVisibility),
+                ("coatings", coatings));
+        });
+    }));
 
 api.MapGet("/{server}/players/{uid:long}/characters/{characterId:long}", (string server, long uid, long characterId, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
     Lookup(server, pool, async config => await cache.GetOrAddAsync($"{config.LoginServer}|character|{uid}|{characterId}", refresh == true, async () =>
@@ -188,6 +242,48 @@ app.Lifetime.ApplicationStarted.Register(() =>
 
 await app.RunAsync();
 return 0;
+
+static Task<JsonObject> LoadPlayer(ClientConfig config, string server, long uid, bool refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
+    cache.GetOrAddAsync($"{config.LoginServer}|player|{uid}", refresh, async () =>
+    {
+        var detail = await pool.CallAsync(server, "QueryPlayerDetailRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
+        if (GameError(detail) is { } error)
+        {
+            return error;
+        }
+
+        var characters = await pool.CallAsync(server, "QueryPlayerCharacterListRequest", GameLogin.Ordered(("PlayerId", uid)), ct);
+        var charactersCode = GateSession.CodeOf(characters) ?? 0;
+        return new JsonObject
+        {
+            ["server"] = server,
+            ["uid"] = uid,
+            ["fetchedAt"] = DateTimeOffset.Now,
+            ["player"] = detail["Detail"]?.DeepClone(),
+            ["characters"] = characters["CharacterShows"]?.DeepClone() ?? new JsonArray(),
+            ["charactersCode"] = charactersCode,
+            ["charactersMessage"] = charactersCode == 0 ? null : GameLogin.MeaningOf(charactersCode) ?? $"server answered code {charactersCode}",
+        };
+    });
+
+static string VisibilityOf(JsonObject player, string setting) =>
+    (player["player"]?["AppearanceSettingInfo"]?[setting]?.ToString()) switch
+    {
+        "1" => Everyone,
+        "2" => "friends",
+        _ => "hidden",
+    };
+
+static JsonObject Section(string server, long uid, params (string Key, JsonNode? Value)[] fields)
+{
+    var section = new JsonObject { ["server"] = server, ["uid"] = uid, ["fetchedAt"] = DateTimeOffset.Now, ["cached"] = false };
+    foreach (var (key, value) in fields)
+    {
+        section[key] = value;
+    }
+
+    return section;
+}
 
 static async Task<IResult> Lookup(string server, SessionPool pool, Func<ClientConfig, Task<JsonObject>> run)
 {

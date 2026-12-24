@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -21,12 +22,14 @@ public static class Program
         "assets/temp/bytes/share/nameplate.ab",
         "assets/temp/bytes/share/partner.ab",
         "assets/temp/bytes/share/scoretitle.ab",
+        "assets/temp/bytes/share/weaponfashion.ab",
         "assets/temp/bytes/client/character.ab",
         "assets/temp/bytes/client/character/enhanceskill.ab",
         "assets/temp/bytes/client/character/skill.ab",
         "assets/temp/bytes/client/equip.ab",
         "assets/temp/bytes/client/nameplate.ab",
         "assets/temp/bytes/client/partner.ab",
+        "assets/temp/bytes/client/weaponfashion.ab",
     ];
 
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".tga"];
@@ -338,6 +341,34 @@ public sealed class PackBuilder(string tablesRoot)
             o["name"] = t.Get(r, "Name");
             Icon(o, "headIcon", t.Get(r, "RoundnessHeadIcon"));
             Icon(o, "portrait", t.Get(r, "BigHeadIcon"));
+            Icon(o, "icon", t.Get(r, "BigIcon"));
+            o["quality"] = Number(t.Get(r, "Quality"));
+            o["from"] = GameTime(t.Get(r, "ShowTimeStr"));
+        });
+
+        var colorTable = Load("share/fashion/fashioncolor.csv");
+        foreach (var row in colorTable.Rows)
+        {
+            if (fashions[colorTable.Get(row, "TargetFashionId")] is JsonObject variant)
+            {
+                variant["colorId"] = Number(colorTable.Get(row, "Id"));
+                variant["colorOf"] = Number(colorTable.Get(row, "OriginalFashionId"));
+            }
+        }
+
+        var coatingTable = Load("share/weaponfashion/weaponfashion.csv");
+        var coatingRows = coatingTable.Rows.ToDictionary(row => coatingTable.Get(row, "Id"), StringComparer.Ordinal);
+        var weaponCoatings = Map(Load("client/weaponfashion/weaponfashionres.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            o["description"] = t.Get(r, "Description");
+            o["quality"] = Number(t.Get(r, "Quality"));
+            Icon(o, "icon", t.Get(r, "BigIcon"));
+            if (coatingRows.TryGetValue(t.Get(r, "Id"), out var row))
+            {
+                o["from"] = GameTime(coatingTable.Get(row, "EffectTimeStr"));
+                o["until"] = GameTime(coatingTable.Get(row, "ExpireTimeStr"));
+            }
         });
 
         var suitTable = Load("share/equip/equipsuit.csv");
@@ -481,6 +512,10 @@ public sealed class PackBuilder(string tablesRoot)
             o["name"] = t.Get(r, "Name");
             var badge = t.Get(r, "MedalIcon");
             Icon(o, "icon", badge.Length > 0 ? badge : t.Get(r, "MedalImg"));
+            Icon(o, "image", t.Get(r, "MedalImg"));
+            o["description"] = t.Get(r, "WorldDesc");
+            o["priority"] = Number(t.Get(r, "Priority"));
+            o["showScore"] = t.Get(r, "ShowScore") == "1";
         });
 
         var detail = Load("client/character/skill/characterskillupgradedetail.csv");
@@ -543,6 +578,7 @@ public sealed class PackBuilder(string tablesRoot)
             ["ranks"] = ranks,
             ["characters"] = characters,
             ["fashions"] = fashions,
+            ["weaponCoatings"] = weaponCoatings,
             ["equips"] = equips,
             ["suits"] = suits,
             ["harmony"] = harmony,
@@ -619,6 +655,11 @@ public sealed class PackBuilder(string tablesRoot)
         var value = number / 10000;
         return value > 0 ? text.Replace("{0}", value.ToString(), StringComparison.Ordinal) : text;
     }
+
+    private static string? GameTime(string value) =>
+        DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
+            ? time.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+            : null;
 
     private static string? HexColor(string value)
     {
