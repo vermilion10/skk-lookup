@@ -2,7 +2,9 @@ import type { PlayerResponse } from "@/lib/api";
 import { formatAgo, formatNumber, formatUnix } from "@/lib/format";
 import { usePack } from "@/lib/pack";
 import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/Avatar";
 import { GameIcon } from "@/components/GameIcon";
+import { Nameplate } from "@/components/Nameplate";
 import { RawJson } from "@/components/RawJson";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -18,6 +20,9 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
   const pack = usePack();
   const p = data.player;
   const portrait = pack.portrait(p.CurrHeadPortraitId);
+  const frame = pack.portrait(p.CurrHeadFrameId);
+  const nameplate = pack.nameplate(p.CurrentWearNameplate);
+  const towerTitle = pack.title(p.BabelTowerTitleInfo?.Id);
   const medals = (p.MedalInfos ?? []).map((m) => pack.medal(m.Id)).filter((m) => m !== null);
   const achievements = p.AchievementDetail;
   const assist = p.AssistCharacterDetail;
@@ -27,15 +32,26 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
     <section aria-labelledby="player-name" className="border-b pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-4">
-          {pack.loaded ? <GameIcon src={portrait?.icon ?? null} alt={portrait ? `Portrait: ${portrait.name}` : ""} className="size-16" /> : null}
+          {pack.loaded ? <Avatar portrait={portrait} frame={frame} /> : null}
           <div className="min-w-0">
-          <h1 id="player-name" className="text-2xl font-semibold tracking-tight">
-            {p.Name}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-            Lv. {p.Level} · UID {p.Id} · {data.server.toUpperCase()}
-          </p>
-          {p.Sign ? <p className="mt-3 max-w-prose text-sm">{p.Sign}</p> : null}
+            <h1 id="player-name" className="text-2xl font-semibold tracking-tight">
+              {p.Name}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              Lv. {p.Level} · UID {p.Id} · {data.server.toUpperCase()}
+            </p>
+            {nameplate || towerTitle ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                {nameplate ? <Nameplate plate={nameplate} /> : null}
+                {towerTitle ? (
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium tabular-nums" title={towerTitle.name}>
+                    {towerTitle.icon ? <img src={towerTitle.icon} alt={towerTitle.name} className="size-8 object-contain" /> : towerTitle.name}
+                    {formatNumber(p.BabelTowerTitleInfo?.Score ?? 0)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {p.Sign ? <p className="mt-3 max-w-prose text-sm">{p.Sign}</p> : null}
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">

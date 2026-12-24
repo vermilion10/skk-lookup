@@ -68,7 +68,7 @@ public static class LoginServer
 
         if (reply is null || reply.Code != 0)
         {
-            throw new ClientException($"Login server refused the login with code {reply?.Code}");
+            throw new ClientException(DescribeRefusal(reply?.Code));
         }
 
         if (string.IsNullOrEmpty(reply.Token) || string.IsNullOrEmpty(reply.Ip) || reply.Port <= 0)
@@ -77,5 +77,20 @@ public static class LoginServer
         }
 
         return new GateTicket(reply.Token, reply.Ip, reply.Port);
+    }
+
+    private static string DescribeRefusal(int? code)
+    {
+        var meaning = code switch
+        {
+            1 => "the game server is under maintenance",
+            4 => "SdkToken is invalid or expired. It must be the token from the login request's URL, not the Token inside LoginRequest in decoded.txt. Log in to the game while capture.ps1 -WriteConfig runs to update it",
+            9 => "the server is full, try again later",
+            11 or 12 => "this account is banned",
+            _ => null,
+        };
+        return meaning is null
+            ? $"Login server refused the login with code {code?.ToString() ?? "(none)"}"
+            : $"Login server refused the login with code {code}: {meaning}";
     }
 }

@@ -28,8 +28,8 @@ public sealed class ClientConfig
     public string ProjectId { get; set; } = "";
     public int LoginType { get; set; } = 5;
     public int LoginPlatform { get; set; }
-    public string ApplicationVersion { get; set; } = "4.9.0";
-    public string DocumentVersion { get; set; } = "4.9.12";
+    public string ApplicationVersion { get; set; } = "7.0.0";
+    public string DocumentVersion { get; set; } = "7.0.12";
     public int HeartbeatSeconds { get; set; } = 10;
     public int RequestDelayMilliseconds { get; set; } = 500;
     public int TimeoutSeconds { get; set; } = 15;

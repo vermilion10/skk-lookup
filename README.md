@@ -44,7 +44,7 @@ The build step is needed once, and again after changing the interface. The serve
 - Requests are spaced by `RequestDelayMilliseconds`, and results are cached for 10 minutes. **Refresh** fetches again.
 - Builds load one at a time, when you open a character.
 - Lookups are linkable: the address keeps the server, UID and open character.
-- With an asset pack (see [pgr-pack](#pgr-pack)), characters, ranks, grades, weapons, memories with their set bonuses, CUBs, skills, portraits and medals show their names and icons. Without one, they show game IDs.
+- With an asset pack (see [pgr-pack](#pgr-pack)), characters, ranks, grades, weapons, memories with their set bonuses, CUBs, skills, portraits and medals show their names and icons, and the player's portrait frame, nameplate and tower title appear next to their name. Without one, they show game IDs.
 
 To work on the interface with live reload, run `dotnet run --project pgr-web -- --no-browser` and `pnpm --dir pgr-web/ui dev`, then open the address Vite prints.
 
@@ -55,18 +55,18 @@ The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/pl
 Builds the asset pack for `pgr-web` from a game install, using nugget-dl to read the game files: names come from the game's tables, and icons are extracted as WebP.
 
 ```powershell
-dotnet run --project pgr-pack -- --asset-tool <path to the nugget-dl CLI> --game-dir "<game install folder>"
+dotnet run --project pgr-pack -- --asset-tool <path to NuggetDl.Cli.exe> --game-dir "<game install folder>"
 ```
 
-The pack is written to `pack/` (about 20 MB). Rebuild it after a game update. The first run also builds the asset index, which takes a few minutes; later runs reuse it.
+The pack is written to `pack/` (about 20 MB). Rebuild it after a game update. The first run also builds nugget-dl's bundle name catalog and asset index, which takes a few minutes; later runs reuse them until the game is updated.
 
 | Option | Description |
 |---|---|
-| `--asset-tool <file>` | nugget-dl CLI executable. Can also be set with the `ASSET_TOOL` environment variable |
+| `--asset-tool <file>` | nugget-dl's `NuggetDl.Cli.exe`. Can also be set with the `ASSET_TOOL` environment variable |
 | `--game-dir <dir>` | Read from a local game install |
 | `--preset <name>` | Read from a download server instead, e.g. `global` |
 | `--out <dir>` | Output folder (default `pack`) |
-| `--rescan` | Rebuild the asset index first, e.g. after a game update |
+| `--rescan` | Rebuild nugget-dl's bundle name catalog and asset index even if the game was not updated |
 | `--keep-work` | Keep the extracted tables and images in `pack/.work` |
 
 Icons the game files don't contain are left out and listed in `pack/missing-icons.txt`.

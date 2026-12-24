@@ -26,7 +26,17 @@ export type PackData = {
   partners: Record<string, { name: string; description: string; icon: Icon }>;
   portraits: Record<string, { name: string; type: number | null; icon: Icon }>;
   medals: Record<string, { name: string; icon: Icon }>;
+  nameplates?: Record<string, { name: string; description: string; text: string | null; outline: string | null; icon: Icon }>;
+  titles?: Record<string, { name: string; icon: Icon }>;
   skills: Record<string, { name: string; icon: Icon }>;
+};
+
+export type NameplateView = {
+  name: string;
+  description: string;
+  text: string | null;
+  outline: string | null;
+  icon: string | null;
 };
 
 export type CharacterView = {
@@ -95,6 +105,16 @@ export class Pack {
   portrait(id: number | undefined) {
     const p = id ? this.data?.portraits[id] : undefined;
     return p ? { name: p.name, icon: this.url(p.icon) } : null;
+  }
+
+  nameplate(id: number | undefined): NameplateView | null {
+    const n = id ? this.data?.nameplates?.[id] : undefined;
+    return n ? { ...n, icon: this.url(n.icon) } : null;
+  }
+
+  title(id: number | undefined) {
+    const t = id ? this.data?.titles?.[id] : undefined;
+    return t ? { name: t.name, icon: this.url(t.icon) } : null;
   }
 
   medal(id: number | undefined) {

@@ -15,10 +15,13 @@ public static class Program
         "assets/temp/bytes/share/fashion.ab",
         "assets/temp/bytes/share/headportrait.ab",
         "assets/temp/bytes/share/medal.ab",
+        "assets/temp/bytes/share/nameplate.ab",
         "assets/temp/bytes/share/partner.ab",
+        "assets/temp/bytes/share/scoretitle.ab",
         "assets/temp/bytes/client/character.ab",
         "assets/temp/bytes/client/character/skill.ab",
         "assets/temp/bytes/client/equip.ab",
+        "assets/temp/bytes/client/nameplate.ab",
     ];
 
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".tga"];
@@ -88,8 +91,12 @@ public static class Program
             await RunAsync(assetTool, ["extract", .. TableBundles, "--output", Path.Combine(work, "tables"), .. source], quiet: true);
 
             var assetIndex = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nugget-dl", "asset-index.tsv");
-            if (rescan || !File.Exists(assetIndex))
+            var outdated = gameDir is not null && File.Exists(assetIndex) && GameIndexTime(gameDir) > File.GetLastWriteTimeUtc(assetIndex);
+            if (rescan || outdated || !File.Exists(assetIndex))
             {
+                Console.WriteLine(outdated ? "The game was updated since the asset index was built" : "Preparing the asset index");
+                Console.WriteLine("Reading bundle names (scan-names)");
+                await RunAsync(assetTool, ["scan-names", .. source], quiet: false);
                 Console.WriteLine("Building the asset index (scan-assets)");
                 await RunAsync(assetTool, ["scan-assets", .. source], quiet: false);
             }
@@ -170,6 +177,14 @@ public static class Program
             }
         }
     }
+
+    private static DateTime GameIndexTime(string gameDir) =>
+        new[] { "document", "download", "resource" }
+            .Select(folder => Path.Combine(gameDir, "PGR_Data", "StreamingAssets", folder, "matrix", "index"))
+            .Where(File.Exists)
+            .Select(File.GetLastWriteTimeUtc)
+            .DefaultIfEmpty(DateTime.MinValue)
+            .Max();
 
     private static int Usage()
     {
@@ -371,6 +386,25 @@ public sealed class PackBuilder(string tablesRoot)
             Icon(o, "icon", t.Get(r, "MedalIcon"));
         });
 
+        var contentTable = Load("client/nameplate/nameplatecontentmap.csv");
+        var contentById = contentTable.Rows.ToDictionary(row => contentTable.Get(row, "Id"), row => contentTable.Get(row, "Text"), StringComparer.Ordinal);
+        var nameplates = Map(Load("share/nameplate/nameplate.csv"), "Id", (t, r, o) =>
+        {
+            var hasText = t.Get(r, "IconType") != "1";
+            o["name"] = NameplateText(contentById, t.Get(r, "Name"));
+            o["description"] = NameplateText(contentById, t.Get(r, "Description"));
+            o["text"] = hasText ? NameplateText(contentById, t.Get(r, "Title")) : null;
+            o["outline"] = hasText ? HexColor(t.Get(r, "OutLineColor")) : null;
+            Icon(o, "icon", t.Get(r, hasText ? "BackBoard" : "Icon"));
+        });
+
+        var titles = Map(Load("share/scoretitle/scoretitle.csv"), "Id", (t, r, o) =>
+        {
+            o["name"] = t.Get(r, "Name");
+            var badge = t.Get(r, "MedalIcon");
+            Icon(o, "icon", badge.Length > 0 ? badge : t.Get(r, "MedalImg"));
+        });
+
         var detail = Load("client/character/skill/characterskillupgradedetail.csv");
         var skillIcons = detail.Rows
             .GroupBy(row => detail.Get(row, "RefId"), StringComparer.Ordinal)
@@ -403,6 +437,8 @@ public sealed class PackBuilder(string tablesRoot)
             ["partners"] = partners,
             ["portraits"] = portraits,
             ["medals"] = medals,
+            ["nameplates"] = nameplates,
+            ["titles"] = titles,
             ["skills"] = skills,
         };
     }
@@ -455,6 +491,24 @@ public sealed class PackBuilder(string tablesRoot)
         }
 
         uses.Add((node, key));
+    }
+
+    private static string NameplateText(Dictionary<string, string> contentById, string code)
+    {
+        if (!long.TryParse(code, out var number))
+        {
+            return "";
+        }
+
+        var text = contentById.GetValueOrDefault((number % 10000).ToString(), "");
+        var value = number / 10000;
+        return value > 0 ? text.Replace("{0}", value.ToString(), StringComparison.Ordinal) : text;
+    }
+
+    private static string? HexColor(string value)
+    {
+        var hex = value.Trim().TrimStart('#');
+        return hex.Length is 6 or 8 && hex.All(Uri.IsHexDigit) ? "#" + hex : null;
     }
 
     private static JsonNode? Number(string value) =>

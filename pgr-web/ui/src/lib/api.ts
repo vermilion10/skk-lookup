@@ -35,6 +35,7 @@ export type PlayerDetail = {
   MedalInfos?: { Id?: number; Time?: number }[];
   GuildDetail?: { GuildId?: number; GuildRankLevel?: number; GuildName?: string } | null;
   CurrentWearNameplate?: number;
+  BabelTowerTitleInfo?: { Id?: number; Score?: number } | null;
   [key: string]: unknown;
 };
 
