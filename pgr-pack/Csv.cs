@@ -24,6 +24,21 @@ public sealed class Table
     public string Get(string[] row, string column) =>
         _columns.TryGetValue(column, out var index) && index < row.Length ? row[index] : "";
 
+    public List<string> List(string[] row, string column)
+    {
+        var values = new List<string>();
+        for (var i = 0; Has($"{column}[{i}]"); i++)
+        {
+            var value = Get(row, $"{column}[{i}]");
+            if (value.Length > 0)
+            {
+                values.Add(value);
+            }
+        }
+
+        return values;
+    }
+
     public static Table Read(string path)
     {
         var records = Parse(File.ReadAllText(path, Encoding.UTF8)).ToList();

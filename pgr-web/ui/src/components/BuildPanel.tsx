@@ -1,12 +1,17 @@
 import type { BuildResponse, Equip } from "@/lib/api";
-import { formatAgo, formatNumber, isScalar } from "@/lib/format";
+import { formatAgo, formatNumber } from "@/lib/format";
 import { usePack, type Pack } from "@/lib/pack";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Cub } from "@/components/Cub";
+import { EquipTags, Weapon } from "@/components/Equipment";
 import { GameIcon } from "@/components/GameIcon";
+import { Memories } from "@/components/Memories";
 import { RawJson } from "@/components/RawJson";
+import { Skills } from "@/components/Skills";
+import { PANE_SCROLL } from "@/components/SplitPanes";
 
 type State =
   | { kind: "idle" }
@@ -16,48 +21,27 @@ type State =
 
 export type BuildState = State;
 
-function Stat({ label, value, icon }: { label: string; value: React.ReactNode; icon?: string | null }) {
+const AWAKENING = ["", "None", "Elementary", "Advanced", "Ultimate", "Infinitas"];
+
+function Stat({ label, value, icon, glyph }: { label: string; value: React.ReactNode; icon?: string | null; glyph?: boolean }) {
   return (
     <div>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="flex items-center gap-1.5 text-lg font-semibold tabular-nums">
-        {icon ? <img src={icon} alt="" className="size-6 object-contain" /> : null}
+      <div className="flex items-center gap-1.5 text-lg font-semibold whitespace-nowrap tabular-nums">
+        {icon ? <img src={icon} alt="" className={cn("size-6 rounded-sm object-contain", glyph && "bg-glyph p-0.5")} /> : null}
         {value}
       </div>
     </div>
   );
 }
 
-function Stars({ count }: { count: number | null }) {
-  if (!count) return null;
-  return (
-    <span className="text-xs text-muted-foreground" aria-label={`${count} star`}>
-      {count}★
-    </span>
-  );
-}
-
-function EquipRow({ equip, pack, slot }: { equip: Equip; pack: Pack; slot?: string }) {
+function EquipRow({ equip, pack }: { equip: Equip; pack: Pack }) {
   const info = pack.equip(equip.TemplateId);
-  const resonances = equip.ResonanceInfo?.length ?? 0;
-  const awakened = equip.AwakeSlotList?.length ?? 0;
-  const overrun = equip.WeaponOverrunData?.Level ?? 0;
   return (
-    <li className="flex items-center gap-3 border-b py-2.5 last:border-b-0">
-      {pack.loaded ? <GameIcon src={info.icon} alt="" className="size-11" /> : null}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          {slot ? <span className="text-xs text-muted-foreground tabular-nums">{slot}</span> : null}
-          <span className={info.known ? "truncate font-medium" : "font-mono text-[13px]"}>{info.name}</span>
-          <Stars count={info.star} />
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
-          <Badge>Lv. {equip.Level ?? "–"}</Badge>
-          <Badge>Breakthrough {equip.Breakthrough ?? 0}</Badge>
-          {resonances > 0 ? <Badge>{resonances} resonance{resonances > 1 ? "s" : ""}</Badge> : null}
-          {awakened > 0 ? <Badge>Awakened {awakened}</Badge> : null}
-          {overrun > 0 ? <Badge>Overclock {overrun}</Badge> : null}
-        </div>
+    <li className="border-b py-2.5 last:border-b-0">
+      <div className={info.known ? "font-medium" : "font-mono text-[13px]"}>{info.name}</div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        <EquipTags equip={equip} pack={pack} />
       </div>
     </li>
   );
@@ -74,48 +58,7 @@ function splitEquips(equips: Equip[], pack: Pack) {
     else if (site != null && site >= 1 && site <= 6) memories.push(e);
     else other.push(e);
   }
-  memories.sort((a, b) => (pack.equip(a.TemplateId).site ?? 0) - (pack.equip(b.TemplateId).site ?? 0));
   return { weapons, memories, other };
-}
-
-function SetBonuses({ memories, pack }: { memories: Equip[]; pack: Pack }) {
-  const counts = new Map<number, number>();
-  for (const m of memories) {
-    const suitId = pack.equip(m.TemplateId).suitId;
-    if (suitId) counts.set(suitId, (counts.get(suitId) ?? 0) + 1);
-  }
-
-  const active = [...counts.entries()]
-    .map(([id, count]) => ({ suit: pack.suit(id), count }))
-    .filter((s) => s.suit && s.suit.bonuses.some((b) => b.pieces <= s.count))
-    .sort((a, b) => b.count - a.count);
-
-  if (active.length === 0) return null;
-
-  return (
-    <div className="mt-3 space-y-3 rounded-md bg-muted p-3">
-      {active.map(({ suit, count }) => (
-        <div key={suit!.name} className="text-sm">
-          <div className="font-medium">
-            {suit!.name} <span className="font-normal text-muted-foreground">×{count}</span>
-          </div>
-          <ul className="mt-1 space-y-1 text-muted-foreground">
-            {suit!.bonuses
-              .filter((b) => b.pieces <= count)
-              .map((b) => (
-                <li key={b.pieces}>
-                  <span className="font-medium text-foreground">{b.pieces}-piece:</span> {stripTags(b.text)}
-                </li>
-              ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function stripTags(text: string) {
-  return text.replace(/<[^>]+>/g, "");
 }
 
 function Title({ characterId, pack, fashionId }: { characterId: number; pack: Pack; fashionId?: number | null }) {
@@ -127,7 +70,7 @@ function Title({ characterId, pack, fashionId }: { characterId: number; pack: Pa
         <CardTitle className={pack.loaded ? "" : "font-mono"}>{view.fullName}</CardTitle>
         {view.element ? (
           <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-            {view.element.icon ? <img src={view.element.icon} alt="" className="size-3.5" /> : null}
+            {view.element.icon ? <img src={view.element.icon} alt="" className="size-3.5 dark:invert" /> : null}
             {view.element.name}
           </p>
         ) : null}
@@ -184,15 +127,15 @@ export function BuildPanel({ state, onRefresh }: { state: State; onRefresh: () =
   const character = data.build.CharacterData ?? {};
   const equips = data.build.EquipData ?? [];
   const partner = data.build.PartnerData;
-  const partnerInfo = pack.partner(partner?.TemplateId);
-  const skills = [...(character.SkillList ?? [])].sort((a, b) => a.Id - b.Id);
-  const enhance = character.EnhanceSkillList ?? [];
+  const skills = [...(character.SkillList ?? []), ...(character.EnhanceSkillList ?? [])];
   const { weapons, memories, other } = splitEquips(equips, pack);
+  const overrun = weapons[0]?.WeaponOverrunData;
+  const harmonySuit = overrun?.Level ? (overrun.ChoseSuit ?? 0) : 0;
   const rank = pack.rank(character.Quality);
   const grade = pack.grade(data.characterId, character.Grade);
 
   return (
-    <Card>
+    <Card key={data.characterId} tabIndex={0} className={PANE_SCROLL}>
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
         <div>
           <Title characterId={data.characterId} pack={pack} fashionId={character.FashionId} />
@@ -208,33 +151,21 @@ export function BuildPanel({ state, onRefresh }: { state: State; onRefresh: () =
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
           <Stat label="Power" value={formatNumber(character.Ability)} />
           <Stat label="Level" value={character.Level ?? "–"} />
-          <Stat label="Rank" value={rank.label} />
-          <Stat label="Grade" value={grade.label} icon={grade.icon} />
-          <Stat label="Ascension" value={character.LiberateLv ?? "–"} />
+          <Stat label="Rank" value={rank.label} icon={rank.icon} />
+          <Stat label="Grade" value={grade.label} icon={grade.icon} glyph />
+          <Stat label="Awakening" value={AWAKENING[character.LiberateLv ?? 0] ?? character.LiberateLv ?? "–"} />
         </div>
 
         {weapons.length ? (
           <section>
-            <h3 className="mb-1 text-sm font-semibold">Weapon</h3>
-            <ul>
-              {weapons.map((e, i) => (
-                <EquipRow key={e.Id ?? i} equip={e} pack={pack} />
-              ))}
-            </ul>
+            <h3 className="mb-2 text-sm font-semibold">Weapon</h3>
+            {weapons.map((e, i) => (
+              <Weapon key={e.Id ?? i} weapon={e} characterId={data.characterId} pack={pack} />
+            ))}
           </section>
         ) : null}
 
-        {memories.length ? (
-          <section>
-            <h3 className="mb-1 text-sm font-semibold">Memories</h3>
-            <ul>
-              {memories.map((e, i) => (
-                <EquipRow key={e.Id ?? i} equip={e} pack={pack} slot={String(pack.equip(e.TemplateId).site ?? "")} />
-              ))}
-            </ul>
-            <SetBonuses memories={memories} pack={pack} />
-          </section>
-        ) : null}
+        {memories.length ? <Memories memories={memories} harmonySuit={harmonySuit} characterId={data.characterId} pack={pack} /> : null}
 
         {other.length ? (
           <section>
@@ -249,50 +180,9 @@ export function BuildPanel({ state, onRefresh }: { state: State; onRefresh: () =
 
         {equips.length === 0 ? <p className="text-sm text-muted-foreground">No equipment in the reply.</p> : null}
 
-        {partner ? (
-          <section>
-            <h3 className="mb-2 text-sm font-semibold">CUB</h3>
-            {partnerInfo ? (
-              <div className="mb-3 flex items-center gap-3">
-                <GameIcon src={partnerInfo.icon} alt="" className="size-11" />
-                <div>
-                  <div className="font-medium">{partnerInfo.name}</div>
-                  <div className="text-xs text-muted-foreground">{partnerInfo.description}</div>
-                </div>
-              </div>
-            ) : null}
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-              {Object.entries(partner)
-                .filter(([k, v]) => isScalar(v) && !(partnerInfo && k === "TemplateId"))
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="text-xs text-muted-foreground">{k}</dt>
-                    <dd className="font-mono text-[13px]">{String(v)}</dd>
-                  </div>
-                ))}
-            </dl>
-          </section>
-        ) : null}
+        {partner ? <Cub partner={partner} pack={pack} /> : null}
 
-        <section>
-          <h3 className="mb-2 text-sm font-semibold">Skills</h3>
-          {skills.length ? (
-            <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-              {[...skills, ...enhance].map((s) => {
-                const info = pack.skill(s.Id);
-                return (
-                  <li key={s.Id} className="flex items-center gap-2 text-sm">
-                    {pack.loaded ? <GameIcon src={info.icon} alt="" className="size-7" /> : null}
-                    <span className={info.known ? "min-w-0 flex-1 truncate" : "min-w-0 flex-1 truncate font-mono text-[13px]"}>{info.name}</span>
-                    <span className="tabular-nums text-muted-foreground">Lv. {s.Level}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No skills in the reply.</p>
-          )}
-        </section>
+        <Skills skills={skills} pack={pack} />
 
         <RawJson value={data.build} label="Raw build reply" />
       </CardContent>

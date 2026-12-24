@@ -18,6 +18,13 @@
   --destructive: oklch(0.55 0.2 27);
   --ring: oklch(0.5 0.17 25);
   --radius: 0.5rem;
+  --glyph: oklch(0.32 0.012 30);
+  --rarity-1: oklch(0.5 0.01 30);
+  --rarity-2: oklch(0.48 0.12 150);
+  --rarity-3: oklch(0.5 0.14 250);
+  --rarity-4: oklch(0.5 0.19 305);
+  --rarity-5: oklch(0.52 0.11 75);
+  --rarity-6: oklch(0.52 0.2 25);
 }
 
 .dark {
@@ -35,6 +42,13 @@
   --secondary-foreground: oklch(0.94 0.006 30);
   --destructive: oklch(0.68 0.18 27);
   --ring: oklch(0.64 0.17 25);
+  --glyph: oklch(0.27 0.008 30);
+  --rarity-1: oklch(0.75 0.01 30);
+  --rarity-2: oklch(0.75 0.14 150);
+  --rarity-3: oklch(0.72 0.13 245);
+  --rarity-4: oklch(0.72 0.16 305);
+  --rarity-5: oklch(0.8 0.14 80);
+  --rarity-6: oklch(0.69 0.19 25);
 }
 
 @theme inline {
@@ -52,6 +66,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
   --color-ring: var(--ring);
+  --color-glyph: var(--glyph);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

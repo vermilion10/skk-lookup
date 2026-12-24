@@ -63,13 +63,27 @@ export type PlayerResponse = {
 
 export type Skill = { Id: number; Level: number };
 
+export type Resonance = { Slot: number; Type: number; TemplateId: number; CharacterId?: number };
+
+export type PartnerSkill = { Id: number; Level?: number; IsWear?: boolean; Type?: number };
+
+export type Partner = {
+  TemplateId?: number;
+  Level?: number;
+  BreakThrough?: number;
+  Quality?: number;
+  StarSchedule?: number;
+  SkillList?: PartnerSkill[] | null;
+  [key: string]: unknown;
+};
+
 export type Equip = {
   Id?: number;
   TemplateId: number;
   Level?: number;
   Breakthrough?: number;
-  ResonanceInfo?: Record<string, unknown>[];
-  AwakeSlotList?: unknown[];
+  ResonanceInfo?: Resonance[] | null;
+  AwakeSlotList?: number[] | null;
   WeaponOverrunData?: { Level?: number; ActiveSuits?: unknown[]; ChoseSuit?: number } | null;
   [key: string]: unknown;
 };
@@ -90,7 +104,7 @@ export type CharacterBuild = {
     [key: string]: unknown;
   } | null;
   EquipData?: Equip[] | null;
-  PartnerData?: Record<string, unknown> | null;
+  PartnerData?: Partner | null;
   [key: string]: unknown;
 };
 

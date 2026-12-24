@@ -23,12 +23,16 @@ export type PackData = {
     { name: string; type: number | null; site: number | null; star: number | null; suitId: number | null; icon: Icon }
   >;
   suits: Record<string, { name: string; icon: Icon; bonuses: { pieces: number; text: string }[] }>;
-  partners: Record<string, { name: string; description: string; icon: Icon }>;
+  partners: Record<string, { name: string; description: string; icon: Icon; stars?: Record<string, number[]> }>;
+  partnerSkills?: Record<string, { name: string; icon: Icon }>;
+  harmony?: Record<string, { level: number; label: string; text: string }[]>;
+  resonances?: Record<string, Record<string, { name: string; description: string; icon: Icon }>>;
   portraits: Record<string, { name: string; type: number | null; icon: Icon }>;
   medals: Record<string, { name: string; icon: Icon }>;
   nameplates?: Record<string, { name: string; description: string; text: string | null; outline: string | null; icon: Icon }>;
   titles?: Record<string, { name: string; icon: Icon }>;
-  skills: Record<string, { name: string; icon: Icon }>;
+  skills: Record<string, { name: string; icon: Icon; group?: number; order?: number }>;
+  skillGroups?: Record<string, { name: string }>;
 };
 
 export type NameplateView = {
@@ -97,9 +101,25 @@ export class Pack {
     return s ? { ...s, icon: this.url(s.icon) } : null;
   }
 
-  partner(id: unknown) {
-    const p = typeof id === "number" ? this.data?.partners[id] : undefined;
+  resonance(type: number, templateId: number) {
+    const r = this.data?.resonances?.[type]?.[templateId];
+    return { name: r?.name || `Resonance ${templateId}`, description: r?.description ?? "", icon: this.url(r?.icon), known: !!r };
+  }
+
+  harmony(templateId: number, level: number | undefined) {
+    if (!level) return null;
+    const reached = (this.data?.harmony?.[templateId] ?? []).filter((h) => h.level <= level);
+    return { label: reached.at(-1)?.label ?? String(level), effects: reached.filter((h) => h.level > 1) };
+  }
+
+  partner(id: number | undefined) {
+    const p = id != null ? this.data?.partners[id] : undefined;
     return p ? { ...p, icon: this.url(p.icon) } : null;
+  }
+
+  partnerSkill(id: number) {
+    const s = this.data?.partnerSkills?.[id];
+    return { name: s?.name ?? String(id), icon: this.url(s?.icon), known: !!s };
   }
 
   portrait(id: number | undefined) {
@@ -124,7 +144,11 @@ export class Pack {
 
   skill(id: number) {
     const s = this.data?.skills[id];
-    return { name: s?.name ?? String(id), icon: this.url(s?.icon), known: !!s };
+    return { name: s?.name ?? String(id), icon: this.url(s?.icon), known: !!s, group: s?.group ?? null, order: s?.order ?? 0 };
+  }
+
+  skillGroup(group: number) {
+    return this.data?.skillGroups?.[group]?.name ?? "Other skills";
   }
 }
 

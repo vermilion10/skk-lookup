@@ -19,6 +19,6 @@ export function formatAgo(iso: string | null | undefined) {
   return `${hours} h ago`;
 }
 
-export function isScalar(value: unknown): value is string | number | boolean | null {
-  return value === null || ["string", "number", "boolean"].includes(typeof value);
+export function stripTags(text: string) {
+  return text.replace(/<[^>]+>/g, "").replace(/\\n/g, " ");
 }

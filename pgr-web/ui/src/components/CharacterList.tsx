@@ -3,6 +3,7 @@ import { formatNumber } from "@/lib/format";
 import { usePack } from "@/lib/pack";
 import { cn } from "@/lib/utils";
 import { GameIcon } from "@/components/GameIcon";
+import { PANE_SCROLL } from "@/components/SplitPanes";
 
 function fashionOf(c: CharacterShow) {
   const head = c.CharacterHeadInfo as { HeadFashionId?: number } | undefined;
@@ -33,8 +34,8 @@ export function CharacterList({
   const sorted = [...characters].sort((a, b) => (b.Ability ?? 0) - (a.Ability ?? 0));
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
-      <div className="grid grid-cols-[1fr_3rem_3.5rem_5rem] gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+    <div className={cn("overflow-hidden rounded-lg border bg-card", PANE_SCROLL)}>
+      <div className="grid grid-cols-[1fr_3rem_3.5rem_5rem] gap-2 border-b bg-card px-3 py-2 text-xs text-muted-foreground lg:sticky lg:top-0 lg:z-10">
         <span>Character</span>
         <span className="text-right">Level</span>
         <span className="text-right">Rank</span>
@@ -61,7 +62,7 @@ export function CharacterList({
                     <span className={cn("block truncate", !pack.loaded && "font-mono text-[13px]")}>{view.name}</span>
                     {pack.loaded && view.fullName !== view.name ? (
                       <span className="flex items-center gap-1 truncate text-xs font-normal text-muted-foreground">
-                        {view.element?.icon ? <img src={view.element.icon} alt={view.element.name} className="size-3.5" /> : null}
+                        {view.element?.icon ? <img src={view.element.icon} alt={view.element.name} className="size-3.5 dark:invert" /> : null}
                         {view.fullName.slice(view.name.length + 2)}
                       </span>
                     ) : null}

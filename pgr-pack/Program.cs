@@ -9,8 +9,11 @@ public static class Program
 {
     private static readonly string[] TableBundles =
     [
+        "assets/temp/bytes/share/attrib.ab",
         "assets/temp/bytes/share/character.ab",
+        "assets/temp/bytes/share/character/enhanceskill.ab",
         "assets/temp/bytes/share/character/grade.ab",
+        "assets/temp/bytes/share/character/skill.ab",
         "assets/temp/bytes/share/equip.ab",
         "assets/temp/bytes/share/fashion.ab",
         "assets/temp/bytes/share/headportrait.ab",
@@ -19,9 +22,11 @@ public static class Program
         "assets/temp/bytes/share/partner.ab",
         "assets/temp/bytes/share/scoretitle.ab",
         "assets/temp/bytes/client/character.ab",
+        "assets/temp/bytes/client/character/enhanceskill.ab",
         "assets/temp/bytes/client/character/skill.ab",
         "assets/temp/bytes/client/equip.ab",
         "assets/temp/bytes/client/nameplate.ab",
+        "assets/temp/bytes/client/partner.ab",
     ];
 
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".tga"];
@@ -373,6 +378,79 @@ public sealed class PackBuilder(string tablesRoot)
             Icon(o, "icon", t.Get(r, "Icon"));
         });
 
+        var partnerQuality = Load("share/partner/partnerquality.csv");
+        foreach (var row in partnerQuality.Rows)
+        {
+            if (partners[partnerQuality.Get(row, "PartnerId")] is not JsonObject partner)
+            {
+                continue;
+            }
+
+            if (partner["stars"] is not JsonObject stars)
+            {
+                stars = new JsonObject();
+                partner["stars"] = stars;
+            }
+
+            var costs = new JsonArray();
+            foreach (var cost in partnerQuality.List(row, "StarCostChipCount"))
+            {
+                costs.Add(Number(cost));
+            }
+
+            stars[partnerQuality.Get(row, "Quality")] = costs;
+        }
+
+        var partnerSkills = new JsonObject();
+        var partnerSkillTable = Load("client/partner/partnerskillinfo.csv");
+        foreach (var row in partnerSkillTable.Rows)
+        {
+            var skillId = partnerSkillTable.Get(row, "SkillId");
+            if (skillId.Length > 0 && !partnerSkills.ContainsKey(skillId))
+            {
+                var skill = new JsonObject { ["name"] = partnerSkillTable.Get(row, "Name") };
+                Icon(skill, "icon", partnerSkillTable.Get(row, "Icon"));
+                partnerSkills[skillId] = skill;
+            }
+        }
+
+        Counts.Add(("partnerskills", partnerSkills.Count));
+
+        var harmony = new JsonObject();
+        var harmonyTable = Load("share/equip/weaponoverrun.csv");
+        foreach (var row in harmonyTable.Rows.OrderBy(row => int.TryParse(harmonyTable.Get(row, "Level"), out var level) ? level : int.MaxValue))
+        {
+            var weaponId = harmonyTable.Get(row, "WeaponId");
+            if (harmony[weaponId] is not JsonArray levels)
+            {
+                levels = new JsonArray();
+                harmony[weaponId] = levels;
+            }
+
+            levels.Add(new JsonObject
+            {
+                ["level"] = Number(harmonyTable.Get(row, "Level")),
+                ["label"] = harmonyTable.Get(row, "LevelName").Replace("_", " +", StringComparison.Ordinal),
+                ["text"] = harmonyTable.Get(row, "Desc"),
+            });
+        }
+
+        Counts.Add(("harmony", harmony.Count));
+
+        void Resonance(Table t, string[] r, JsonObject o)
+        {
+            o["name"] = t.Get(r, "Name");
+            o["description"] = t.Get(r, "Description");
+            Icon(o, "icon", t.Get(r, "Icon"));
+        }
+
+        var resonances = new JsonObject
+        {
+            ["1"] = Map(Load("share/attrib/attribpool.csv"), "Id", Resonance),
+            ["2"] = Map(Load("share/character/skill/characterskillpool.csv"), "SkillId", Resonance),
+            ["3"] = Map(Load("share/equip/weaponskill.csv"), "Id", Resonance),
+        };
+
         var portraits = Map(Load("share/headportrait/headportrait.csv"), "Id", (t, r, o) =>
         {
             o["name"] = t.Get(r, "Name");
@@ -424,6 +502,39 @@ public sealed class PackBuilder(string tablesRoot)
             skills[skillId] = skill;
         }
 
+        var leap = Load("client/character/enhanceskill/enhanceskillupgradedes.csv");
+        foreach (var row in leap.Rows)
+        {
+            var skillId = leap.Get(row, "SkillId");
+            if (skillId.Length > 0 && !skills.ContainsKey(skillId))
+            {
+                var isUniframe = leap.Get(row, "TypeDes").StartsWith("Uniframe", StringComparison.OrdinalIgnoreCase);
+                var skill = new JsonObject { ["name"] = leap.Get(row, "Name"), ["group"] = isUniframe ? 5 : 6 };
+                Icon(skill, "icon", leap.Get(row, "Icon"));
+                skills[skillId] = skill;
+            }
+        }
+
+        var groupTable = Load("share/character/skill/characterskillgroup.csv");
+        var skillsByGroup = groupTable.Rows.ToDictionary(row => groupTable.Get(row, "Id"), row => groupTable.List(row, "SkillId"), StringComparer.Ordinal);
+        var characterSkills = Load("share/character/skill/characterskill.csv");
+        foreach (var row in characterSkills.Rows)
+        {
+            for (var i = 0; characterSkills.Has($"SkillGroupId[{i}]") && characterSkills.Has($"Pos[{i}]"); i++)
+            {
+                foreach (var skillId in skillsByGroup.GetValueOrDefault(characterSkills.Get(row, $"SkillGroupId[{i}]"), []))
+                {
+                    if (skills[skillId] is JsonObject skill)
+                    {
+                        skill["group"] = Number(characterSkills.Get(row, $"Pos[{i}]"));
+                        skill["order"] = i;
+                    }
+                }
+            }
+        }
+
+        var skillGroups = Map(Load("client/character/skill/characterskillgate.csv"), "Id", (t, r, o) => o["name"] = t.Get(r, "Name"));
+
         Counts.Add(("skills", skills.Count));
 
         return new JsonObject
@@ -434,12 +545,16 @@ public sealed class PackBuilder(string tablesRoot)
             ["fashions"] = fashions,
             ["equips"] = equips,
             ["suits"] = suits,
+            ["harmony"] = harmony,
+            ["resonances"] = resonances,
             ["partners"] = partners,
+            ["partnerSkills"] = partnerSkills,
             ["portraits"] = portraits,
             ["medals"] = medals,
             ["nameplates"] = nameplates,
             ["titles"] = titles,
             ["skills"] = skills,
+            ["skillGroups"] = skillGroups,
         };
     }
 

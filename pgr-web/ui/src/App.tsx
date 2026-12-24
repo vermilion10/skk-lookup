@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PlayerSummary } from "@/components/PlayerSummary";
+import { SplitPanes } from "@/components/SplitPanes";
 import { CharacterList } from "@/components/CharacterList";
 import { BuildPanel, type BuildState } from "@/components/BuildPanel";
 import { loadPack, Pack, PackContext } from "@/lib/pack";
@@ -329,25 +330,26 @@ export function App() {
               refreshing={player.refreshing}
               onRefresh={() => lookup(player.data.server, String(player.data.uid), { refresh: true, character: selected, push: false })}
             />
-            <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <SplitPanes>
               <section aria-labelledby="characters-heading">
                 <h2 id="characters-heading" className="mb-3 text-sm font-semibold">
                   Showcased characters <span className="font-normal text-muted-foreground">{player.data.characters.length}</span>
                 </h2>
                 <CharacterList
+                  key={`${player.data.server}-${player.data.uid}`}
                   characters={player.data.characters}
                   selected={selected}
                   onSelect={selectCharacter}
                   message={player.data.charactersMessage}
                 />
               </section>
-              <section aria-label="Character build" className="lg:sticky lg:top-6 lg:self-start">
+              <section aria-label="Character build">
                 <BuildPanel
                   state={build}
                   onRefresh={() => selected && loadBuild(player.data.server, String(player.data.uid), selected, true)}
                 />
               </section>
-            </div>
+            </SplitPanes>
           </>
         )}
       </main>
