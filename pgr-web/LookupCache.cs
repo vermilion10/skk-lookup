@@ -25,4 +25,13 @@ public sealed class LookupCache(WebOptions options)
         value["cached"] = false;
         return value;
     }
+
+    public IReadOnlyList<(string Kind, JsonObject Response)> ForPlayer(string loginServer, long uid) =>
+        _entries
+            .Select(entry => (Parts: entry.Key.Split('|'), entry.Value.Value))
+            .Where(entry => entry.Parts.Length >= 3
+                && entry.Parts[0].Equals(loginServer, StringComparison.OrdinalIgnoreCase)
+                && entry.Parts[2] == uid.ToString())
+            .Select(entry => (entry.Parts[1], (JsonObject)entry.Value.DeepClone()))
+            .ToList();
 }

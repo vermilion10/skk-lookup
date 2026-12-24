@@ -1,6 +1,7 @@
 import type { BuildResponse, Equip } from "@/lib/api";
 import { formatAgo, formatNumber } from "@/lib/format";
 import { usePack, type Pack } from "@/lib/pack";
+import { AWAKENING } from "@/lib/awakening";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,8 +21,6 @@ type State =
   | { kind: "ready"; data: BuildResponse; refreshing: boolean };
 
 export type BuildState = State;
-
-const AWAKENING = ["", "None", "Elementary", "Advanced", "Ultimate", "Infinitas"];
 
 function Stat({ label, value, icon, glyph }: { label: string; value: React.ReactNode; icon?: string | null; glyph?: boolean }) {
   return (

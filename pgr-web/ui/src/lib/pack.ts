@@ -216,6 +216,26 @@ export class Pack {
     return [...known, ...unknownOutfits(owned, coatings)];
   }
 
+  outfit(id: number) {
+    const f = this.data?.fashions[id];
+    return {
+      name: f?.name ?? String(id),
+      detail: f?.characterId ? this.character(f.characterId).fullName : null,
+      icon: this.url(f?.icon),
+      generic: f?.quality != null && f.quality <= GENERIC_OUTFIT_QUALITY,
+    };
+  }
+
+  outfitColor(colorId: number) {
+    const id = Object.entries(this.data?.fashions ?? {}).find(([, f]) => f.colorId === colorId)?.[0];
+    return this.outfit(Number(id ?? colorId));
+  }
+
+  coating(id: number) {
+    const c = this.data?.weaponCoatings?.[id];
+    return { name: c?.name ?? String(id), detail: c?.description || null, icon: this.url(c?.icon) };
+  }
+
   medal(id: number | undefined) {
     const m = id != null ? this.data?.medals[id] : undefined;
     return m ? { name: m.name, icon: this.url(m.icon) } : null;

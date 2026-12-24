@@ -10,6 +10,7 @@ var configPath = "pgr-client.json";
 var port = 5177;
 var openBrowser = true;
 var packPath = "pack";
+var historyPath = "history";
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -24,24 +25,29 @@ for (var i = 0; i < args.Length; i++)
         case "--pack" when i + 1 < args.Length:
             packPath = args[++i];
             break;
+        case "--history" when i + 1 < args.Length:
+            historyPath = args[++i];
+            break;
         case "--no-browser":
             openBrowser = false;
             break;
         default:
-            Console.Error.WriteLine("Usage: pgr-web [--config <file>] [--pack <dir>] [--port <n>] [--no-browser]");
+            Console.Error.WriteLine("Usage: pgr-web [--config <file>] [--pack <dir>] [--history <dir>] [--port <n>] [--no-browser]");
             return 2;
     }
 }
 
 configPath = Path.GetFullPath(configPath);
 packPath = Path.GetFullPath(packPath);
+historyPath = Path.GetFullPath(historyPath);
 var packAvailable = File.Exists(Path.Combine(packPath, "data.json"));
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot") });
 builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
-builder.Services.AddSingleton(new WebOptions(configPath, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10)));
+builder.Services.AddSingleton(new WebOptions(configPath, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), historyPath));
 builder.Services.AddSingleton<SessionPool>();
 builder.Services.AddSingleton<LookupCache>();
+builder.Services.AddSingleton<PlayerHistory>();
 
 var app = builder.Build();
 var url = $"http://127.0.0.1:{port}";
@@ -87,11 +93,46 @@ api.MapGet("/servers", () =>
 
 api.MapGet("/status", (SessionPool pool) => Results.Json(pool.Status()));
 
-api.MapGet("/{server}/players/{uid:long}", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
-    Lookup(server, pool, config => LoadPlayer(config, server, uid, refresh == true, pool, cache, ct)));
+api.MapGet("/{server}/players/{uid:long}", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, PlayerHistory history, CancellationToken ct) =>
+    Tracked(server, uid, "player", pool, history, config => LoadPlayer(config, server, uid, refresh == true, pool, cache, ct)));
 
-api.MapGet("/{server}/players/{uid:long}/collection", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
+api.MapGet("/favourites", (PlayerHistory history) => Stored(() => Results.Json(history.Favourites())));
+
+api.MapPut("/{server}/players/{uid:long}/favourite", (string server, long uid, SessionPool pool, LookupCache cache, PlayerHistory history, CancellationToken ct) =>
     Lookup(server, pool, async config =>
+    {
+        var player = await LoadPlayer(config, server, uid, false, pool, cache, ct);
+        if (player["error"] is not null)
+        {
+            return player;
+        }
+
+        return Change(() =>
+        {
+            history.AddFavourite(NameOf(config, server), uid, cache.ForPlayer(config.LoginServer, uid));
+            return new JsonObject { ["favourite"] = true };
+        });
+    }));
+
+api.MapDelete("/{server}/players/{uid:long}/favourite", (string server, long uid, SessionPool pool, PlayerHistory history) =>
+    Lookup(server, pool, config => Task.FromResult(Change(() =>
+    {
+        history.RemoveFavourite(NameOf(config, server), uid);
+        return new JsonObject { ["favourite"] = false };
+    }))));
+
+api.MapGet("/{server}/players/{uid:long}/history", (string server, long uid, SessionPool pool, PlayerHistory history) =>
+    Lookup(server, pool, config => Task.FromResult(Change(() => history.Read(NameOf(config, server), uid)))));
+
+api.MapDelete("/{server}/players/{uid:long}/history", (string server, long uid, SessionPool pool, PlayerHistory history) =>
+    Lookup(server, pool, config => Task.FromResult(Change(() =>
+    {
+        history.Clear(NameOf(config, server), uid);
+        return history.Read(NameOf(config, server), uid);
+    }))));
+
+api.MapGet("/{server}/players/{uid:long}/collection", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, PlayerHistory history, CancellationToken ct) =>
+    Tracked(server, uid, "collection", pool, history, async config =>
     {
         var player = await LoadPlayer(config, server, uid, false, pool, cache, ct);
         if (player["error"] is not null)
@@ -112,8 +153,8 @@ api.MapGet("/{server}/players/{uid:long}/collection", (string server, long uid, 
         });
     }));
 
-api.MapGet("/{server}/players/{uid:long}/outfits", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
-    Lookup(server, pool, async config =>
+api.MapGet("/{server}/players/{uid:long}/outfits", (string server, long uid, bool? refresh, SessionPool pool, LookupCache cache, PlayerHistory history, CancellationToken ct) =>
+    Tracked(server, uid, "outfits", pool, history, async config =>
     {
         var player = await LoadPlayer(config, server, uid, false, pool, cache, ct);
         if (player["error"] is not null)
@@ -162,8 +203,8 @@ api.MapGet("/{server}/players/{uid:long}/outfits", (string server, long uid, boo
         });
     }));
 
-api.MapGet("/{server}/players/{uid:long}/characters/{characterId:long}", (string server, long uid, long characterId, bool? refresh, SessionPool pool, LookupCache cache, CancellationToken ct) =>
-    Lookup(server, pool, async config => await cache.GetOrAddAsync($"{config.LoginServer}|character|{uid}|{characterId}", refresh == true, async () =>
+api.MapGet("/{server}/players/{uid:long}/characters/{characterId:long}", (string server, long uid, long characterId, bool? refresh, SessionPool pool, LookupCache cache, PlayerHistory history, CancellationToken ct) =>
+    Tracked(server, uid, "character", pool, history, async config => await cache.GetOrAddAsync($"{config.LoginServer}|character|{uid}|{characterId}", refresh == true, async () =>
     {
         var build = await pool.CallAsync(server, "QueryCharacterInfoRequest", GameLogin.Ordered(("PlayerId", uid), ("CharacterId", characterId)), ct);
         if (GameError(build) is { } error)
@@ -265,6 +306,43 @@ static Task<JsonObject> LoadPlayer(ClientConfig config, string server, long uid,
             ["charactersMessage"] = charactersCode == 0 ? null : GameLogin.MeaningOf(charactersCode) ?? $"server answered code {charactersCode}",
         };
     });
+
+static Task<IResult> Tracked(string server, long uid, string kind, SessionPool pool, PlayerHistory history, Func<ClientConfig, Task<JsonObject>> run) =>
+    Lookup(server, pool, async config =>
+    {
+        var result = await run(config);
+        history.Record(NameOf(config, server), uid, kind, result);
+        return result;
+    });
+
+static string NameOf(ClientConfig config, string server) =>
+    config.AllServers().Where(pair => pair.Value == config.LoginServer).Select(pair => pair.Key).FirstOrDefault() ?? server;
+
+static bool IsStorageError(Exception e) => e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException;
+
+static JsonObject Change(Func<JsonObject> run)
+{
+    try
+    {
+        return run();
+    }
+    catch (Exception e) when (IsStorageError(e))
+    {
+        return new JsonObject { ["error"] = $"could not use the saved history: {e.Message}", ["status"] = 500 };
+    }
+}
+
+static IResult Stored(Func<IResult> run)
+{
+    try
+    {
+        return run();
+    }
+    catch (Exception e) when (IsStorageError(e))
+    {
+        return Results.Json(new JsonObject { ["error"] = $"could not read the favourites: {e.Message}" }, statusCode: 500);
+    }
+}
 
 static string VisibilityOf(JsonObject player, string setting) =>
     (player["player"]?["AppearanceSettingInfo"]?[setting]?.ToString()) switch

@@ -38,18 +38,20 @@ The build step is needed once, and again after changing the interface. The serve
 | `--config <file>` | Config file. Defaults to `pgr-client.json` in the current folder |
 | `--pack <dir>` | Asset pack folder. Defaults to `pack` in the current folder |
 | `--port <n>` | Port to listen on (default 5177) |
+| `--history <dir>` | Where favourites and their history are saved (default `history`) |
 | `--no-browser` | Do not open a browser on start |
 
 - The first lookup on a server logs in to it; later lookups reuse that session, which closes after 5 idle minutes.
 - Requests are spaced by `RequestDelayMilliseconds`, and results are cached for 10 minutes. **Refresh** fetches again.
 - Builds load one at a time, when you open a character.
 - The **Collection** and **Outfits** tabs show a player's collectibles, character outfits and weapon coatings, and load when opened. Sections the player shows to friends only or keeps private are not requested.
+- **Add to favourites** keeps a player on the start page and records what changes between lookups: level, characters, collectibles, outfits, weapon coatings and the builds you open. The **History** tab lists the changes, and **Check for changes** fetches the profile, collection and outfits again. History is saved in `history/` on this computer and starts when the player is added.
 - Lookups are linkable: the address keeps the server, UID and open character.
 - With an asset pack (see [pgr-pack](#pgr-pack)), names and icons replace game IDs throughout. Profiles show the portrait frame, nameplate, tower title and medals. Builds show the weapon with its resonances and Harmony, the six memories with their resonances and set bonuses, the CUB with its equipped skills, and skills grouped as in the game.
 
 To work on the interface with live reload, run `dotnet run --project pgr-web -- --no-browser` and `pnpm --dir pgr-web/ui dev`, then open the address Vite prints.
 
-The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>`, `/api/<server>/players/<uid>/collection`, `/api/<server>/players/<uid>/outfits` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`.
+The server also answers JSON at `/api/servers`, `/api/status`, `/api/<server>/players/<uid>`, `/api/<server>/players/<uid>/characters/<characterId>`, `/api/<server>/players/<uid>/collection`, `/api/<server>/players/<uid>/outfits` (add `?refresh=true` to skip the cache) and `/api/<server>/cards?ids=<uid>,<uid>`. Saved data is at `/api/favourites` and `/api/<server>/players/<uid>/history`.
 
 ## pgr-pack
 
@@ -77,6 +79,7 @@ Icons the game files don't contain are left out and listed in `pack/missing-icon
 ### Setup
 
 Copy `pgr-client/pgr-client.example.json` to `pgr-client.json` in the folder you run from, and fill in the account values from a captured login (`UserId`, `SdkToken`, `DeviceId`, `PkgId`). `capture.ps1 -WriteConfig` does this for you.
+
 
 ### Usage
 
@@ -117,7 +120,7 @@ Player IDs belong to one server, so pass the server the player is on. One accoun
 
 ## pgr-proto
 
-Decodes one or both directions of a game connection saved as raw bytes
+Decodes one or both directions of a game connection saved as raw bytes.
 
 ```powershell
 dotnet run --project pgr-proto -- client.bin server.bin --out decoded.txt
@@ -149,3 +152,4 @@ Starts a capture on the main network adapter, waits while you log in to the game
 | `-Seconds <n>` | Stop the capture after this many seconds |
 | `-Interface <name>` | Capture adapter, if not the main one |
 | `-NoDecode` | Only extract the connection |
+

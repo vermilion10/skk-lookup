@@ -4,7 +4,7 @@ using PgrClient;
 
 namespace PgrWeb;
 
-public sealed record WebOptions(string ConfigPath, TimeSpan IdleTimeout, TimeSpan CacheLifetime);
+public sealed record WebOptions(string ConfigPath, TimeSpan IdleTimeout, TimeSpan CacheLifetime, string HistoryPath);
 
 public sealed record SessionStatus(string LoginServer, string? Name, bool Connected, DateTimeOffset? ConnectedAt, DateTimeOffset? LastUsed);
 

@@ -16,7 +16,19 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerResponse; onRefresh: () => void; refreshing: boolean }) {
+export function PlayerSummary({
+  data,
+  onRefresh,
+  refreshing,
+  favourite,
+  onFavourite,
+}: {
+  data: PlayerResponse;
+  onRefresh: () => void;
+  refreshing: boolean;
+  favourite: boolean;
+  onFavourite: () => void;
+}) {
   const pack = usePack();
   const p = data.player;
   const portrait = pack.portrait(p.CurrHeadPortraitId);
@@ -54,12 +66,15 @@ export function PlayerSummary({ data, onRefresh, refreshing }: { data: PlayerRes
             {p.Sign ? <p className="mt-3 max-w-prose text-sm">{p.Sign}</p> : null}
           </div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           <span>
             {data.cached ? "Cached" : "Fetched"} {formatAgo(data.fetchedAt)}
           </span>
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing}>
             {refreshing ? "Refreshing…" : "Refresh"}
+          </Button>
+          <Button variant="outline" size="sm" className="text-foreground" onClick={onFavourite}>
+            {favourite ? "Remove from favourites" : "Add to favourites"}
           </Button>
         </div>
       </div>

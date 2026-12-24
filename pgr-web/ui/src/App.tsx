@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type PlayerResponse, type ServersResponse, type SessionStatus } from "@/lib/api";
+import { api, ApiError, type Favourite, type PlayerResponse, type ServersResponse, type SessionStatus } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collection } from "@/components/Collection";
+import { History } from "@/components/History";
 import { Outfits } from "@/components/Outfits";
 import { PlayerSummary } from "@/components/PlayerSummary";
 import { ProfileTabs } from "@/components/ProfileTabs";
 import { SplitPanes } from "@/components/SplitPanes";
 import { CharacterList } from "@/components/CharacterList";
 import { BuildPanel, type BuildState } from "@/components/BuildPanel";
+import { formatAgo } from "@/lib/format";
 import { loadPack, Pack, PackContext } from "@/lib/pack";
 
 type Recent = { server: string; uid: string; name: string };
@@ -94,12 +96,18 @@ export function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [build, setBuild] = useState<BuildState>({ kind: "idle" });
   const [recent, setRecent] = useState<Recent[]>(readRecent);
+  const [favourites, setFavourites] = useState<Favourite[]>([]);
+  const [favouriteError, setFavouriteError] = useState<string | null>(null);
   const [pack, setPack] = useState(() => new Pack(null));
   const playerAbort = useRef<AbortController | null>(null);
   const buildAbort = useRef<AbortController | null>(null);
 
   const refreshSessions = useCallback(() => {
     api.status().then(setSessions).catch(() => setSessions([]));
+  }, []);
+
+  const refreshFavourites = useCallback(() => {
+    api.favourites().then(setFavourites).catch(() => setFavourites([]));
   }, []);
 
   const loadBuild = useCallback(
@@ -133,6 +141,7 @@ export function App() {
       const character = options.character ?? null;
       setSelected(character);
       setBuild({ kind: "idle" });
+      setFavouriteError(null);
       writeUrl(srv, id, character, options.push ?? true);
       setPlayer((prev) =>
         options.refresh && prev.kind === "ready" ? { ...prev, refreshing: true } : { kind: "loading", server: srv, uid: id },
@@ -141,6 +150,7 @@ export function App() {
         .player(srv, id, options.refresh ?? false, controller.signal)
         .then((data) => {
           setPlayer({ kind: "ready", data, refreshing: false });
+          refreshFavourites();
           const entry = { server: srv, uid: id, name: data.player.Name };
           setRecent((prev) => {
             const next = [entry, ...prev.filter((r) => !(r.server === srv && r.uid === id))].slice(0, 8);
@@ -161,7 +171,7 @@ export function App() {
         })
         .finally(refreshSessions);
     },
-    [loadBuild, refreshSessions],
+    [loadBuild, refreshSessions, refreshFavourites],
   );
 
   useEffect(() => {
@@ -180,7 +190,8 @@ export function App() {
       })
       .catch((e) => setConfigError(e instanceof Error ? e.message : String(e)));
     refreshSessions();
-  }, [lookup, refreshSessions]);
+    refreshFavourites();
+  }, [lookup, refreshSessions, refreshFavourites]);
 
   useEffect(() => {
     const onPop = () => {
@@ -209,6 +220,25 @@ export function App() {
     setSelected(id);
     writeUrl(player.data.server, String(player.data.uid), id, true);
     loadBuild(player.data.server, String(player.data.uid), id, false);
+  };
+
+  const isFavourite = (srv: string, id: number) => favourites.some((f) => f.server === srv && f.uid === id);
+
+  const setFavourite = async (srv: string, id: number, favourite: boolean) => {
+    setFavouriteError(null);
+    try {
+      await api.setFavourite(srv, String(id), favourite);
+    } catch (e) {
+      setFavouriteError(e instanceof Error ? e.message : String(e));
+    }
+    refreshFavourites();
+    refreshSessions();
+  };
+
+  const open = (srv: string, id: string) => {
+    setServer(srv);
+    setUid(id);
+    lookup(srv, id);
   };
 
   return (
@@ -257,6 +287,23 @@ export function App() {
         {trimmedUid !== "" && !uidValid ? <p className="basis-full text-xs text-destructive">A UID is digits only.</p> : null}
       </form>
 
+      {favourites.length > 0 ? (
+        <nav aria-label="Favourites" className="flex flex-wrap items-center gap-x-1 gap-y-1 pt-3 text-xs">
+          <span className="mr-1 text-muted-foreground">Favourites</span>
+          {favourites.map((f) => (
+            <button
+              key={`${f.server}-${f.uid}`}
+              type="button"
+              className="cursor-pointer rounded-sm px-1.5 py-0.5 hover:bg-muted"
+              title={f.lastChecked ? `Last checked ${formatAgo(f.lastChecked)}` : undefined}
+              onClick={() => open(f.server, String(f.uid))}
+            >
+              {f.name ?? f.uid} <span className="text-muted-foreground">{f.server.toUpperCase()}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
+
       {recent.length > 0 ? (
         <nav aria-label="Recent lookups" className="flex flex-wrap items-center gap-x-1 gap-y-1 py-3 text-xs">
           <span className="mr-1 text-muted-foreground">Recent</span>
@@ -265,11 +312,7 @@ export function App() {
               key={`${r.server}-${r.uid}`}
               type="button"
               className="cursor-pointer rounded-sm px-1.5 py-0.5 hover:bg-muted"
-              onClick={() => {
-                setServer(r.server);
-                setUid(r.uid);
-                lookup(r.server, r.uid);
-              }}
+              onClick={() => open(r.server, r.uid)}
             >
               {r.name} <span className="text-muted-foreground">{r.server.toUpperCase()}</span>
             </button>
@@ -332,7 +375,14 @@ export function App() {
               data={player.data}
               refreshing={player.refreshing}
               onRefresh={() => lookup(player.data.server, String(player.data.uid), { refresh: true, character: selected, push: false })}
+              favourite={isFavourite(player.data.server, player.data.uid)}
+              onFavourite={() => setFavourite(player.data.server, player.data.uid, !isFavourite(player.data.server, player.data.uid))}
             />
+            {favouriteError ? (
+              <p role="status" className="mt-3 text-sm text-destructive">
+                Could not change the favourite: {favouriteError}.
+              </p>
+            ) : null}
             <ProfileTabs
               key={`${player.data.server}-${player.data.uid}`}
               tabs={[
@@ -372,6 +422,22 @@ export function App() {
                   id: "outfits",
                   label: "Outfits",
                   content: <Outfits server={player.data.server} uid={String(player.data.uid)} onSettled={refreshSessions} />,
+                },
+                {
+                  id: "history",
+                  label: "History",
+                  content: (
+                    <History
+                      server={player.data.server}
+                      uid={String(player.data.uid)}
+                      favourite={isFavourite(player.data.server, player.data.uid)}
+                      onPlayer={(data) => setPlayer({ kind: "ready", data, refreshing: false })}
+                      onSettled={() => {
+                        refreshFavourites();
+                        refreshSessions();
+                      }}
+                    />
+                  ),
                 },
               ]}
             />

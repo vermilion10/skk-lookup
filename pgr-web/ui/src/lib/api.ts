@@ -134,16 +134,49 @@ export type OutfitsResponse = SectionResponse & {
   coatings: number[];
 };
 
+export type Snapshot<T> = { at: string; seen: string; state: T };
+
+export type ProfileState = { Name: string | null; Level: number; Achievement: number; Guild: string };
+export type CharacterState = { Level: number; Quality: number };
+export type TitleState = { Quality: number; Score: number };
+export type EquipState = {
+  TemplateId: number;
+  Level: number;
+  Breakthrough: number;
+  Harmony: number;
+  Resonances: { Slot: number; Type: number; TemplateId: number }[];
+  Hypertuned: number[];
+};
+export type BuildSnapshotState = {
+  Character: { Grade: number; LiberateLv: number; Ability: number };
+  Equips: EquipState[];
+  Partner: { TemplateId: number; Level: number; BreakThrough: number; Quality: number } | null;
+  Skills: Record<string, number>;
+};
+
+export type HistorySections = {
+  profile?: Snapshot<ProfileState>[];
+  characters?: Snapshot<Record<string, CharacterState>>[];
+  titles?: Snapshot<Record<string, TitleState>>[];
+  outfits?: Snapshot<{ ids: number[]; colors: number[] }>[];
+  coatings?: Snapshot<{ ids: number[] }>[];
+  [build: `build:${number}`]: Snapshot<BuildSnapshotState>[] | undefined;
+};
+
+export type HistoryResponse = { server: string; uid: number; name: string | null; favourite: boolean; sections: HistorySections };
+
+export type Favourite = { server: string; uid: number; name: string | null; lastChecked: string | null };
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: number) {
     super(message);
   }
 }
 
-async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function get<T>(url: string, signal?: AbortSignal, method = "GET"): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { signal });
+    response = await fetch(url, { signal, method });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new ApiError("pgr-web is not reachable. Is it still running?", 0);
@@ -166,6 +199,13 @@ export const api = {
     get<CollectionResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/collection${refresh ? "?refresh=true" : ""}`, signal),
   outfits: (server: string, uid: string, refresh: boolean, signal?: AbortSignal) =>
     get<OutfitsResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/outfits${refresh ? "?refresh=true" : ""}`, signal),
+  favourites: () => get<Favourite[]>("/api/favourites"),
+  setFavourite: (server: string, uid: string, favourite: boolean) =>
+    get<{ favourite: boolean }>(`/api/${encodeURIComponent(server)}/players/${uid}/favourite`, undefined, favourite ? "PUT" : "DELETE"),
+  history: (server: string, uid: string, signal?: AbortSignal) =>
+    get<HistoryResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/history`, signal),
+  clearHistory: (server: string, uid: string) =>
+    get<HistoryResponse>(`/api/${encodeURIComponent(server)}/players/${uid}/history`, undefined, "DELETE"),
   build: (server: string, uid: string, characterId: number, refresh: boolean, signal?: AbortSignal) =>
     get<BuildResponse>(
       `/api/${encodeURIComponent(server)}/players/${uid}/characters/${characterId}${refresh ? "?refresh=true" : ""}`,
