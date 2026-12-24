@@ -1,9 +1,12 @@
+import { useState } from "react";
 import type { CharacterShow } from "@/lib/api";
-import { formatNumber } from "@/lib/format";
 import { usePack } from "@/lib/pack";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 import { GameIcon } from "@/components/GameIcon";
 import { PANE_SCROLL } from "@/components/SplitPanes";
+
+const SEARCH_FROM = 10;
 
 function fashionOf(c: CharacterShow) {
   const head = c.CharacterHeadInfo as { HeadFashionId?: number } | undefined;
@@ -22,6 +25,7 @@ export function CharacterList({
   message: string | null;
 }) {
   const pack = usePack();
+  const [query, setQuery] = useState("");
 
   if (message) {
     return <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Showcased characters are unavailable: {message}.</p>;
@@ -31,20 +35,48 @@ export function CharacterList({
     return <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">This player showcases no characters.</p>;
   }
 
-  const sorted = [...characters].sort((a, b) => (b.Ability ?? 0) - (a.Ability ?? 0));
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = characters
+    .map((c) => ({ c, view: pack.character(c.Id, fashionOf(c)) }))
+    .filter(({ c, view }) => {
+      const text = `${view.fullName} ${view.element?.name ?? ""} ${c.Id}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    })
+    .sort(
+      (a, b) =>
+        (b.c.Quality ?? 0) - (a.c.Quality ?? 0) || (b.c.Level ?? 0) - (a.c.Level ?? 0) || a.view.fullName.localeCompare(b.view.fullName),
+    );
 
   return (
     <div className={cn("overflow-hidden rounded-lg border bg-card", PANE_SCROLL)}>
-      <div className="grid grid-cols-[1fr_3rem_3.5rem_5rem] gap-2 border-b bg-card px-3 py-2 text-xs text-muted-foreground lg:sticky lg:top-0 lg:z-10">
-        <span>Character</span>
-        <span className="text-right">Level</span>
-        <span className="text-right">Rank</span>
-        <span className="text-right">Power</span>
+      <div className="border-b bg-card lg:sticky lg:top-0 lg:z-10">
+        {characters.length >= SEARCH_FROM ? (
+          <div className="px-3 pt-3 pb-1">
+            <Input
+              type="search"
+              aria-label="Search characters"
+              placeholder="Search by name or element"
+              autoComplete="off"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full"
+            />
+          </div>
+        ) : null}
+        <div className="grid grid-cols-[1fr_3rem_3.5rem] gap-2 px-3 py-2 text-xs text-muted-foreground">
+          <span>Character</span>
+          <span className="text-right">Level</span>
+          <span className="text-right">Rank</span>
+        </div>
       </div>
+      {shown.length === 0 ? (
+        <p role="status" className="p-4 text-sm text-muted-foreground">
+          No character matches “{query.trim()}”.
+        </p>
+      ) : null}
       <ul>
-        {sorted.map((c) => {
+        {shown.map(({ c, view }) => {
           const active = c.Id === selected;
-          const view = pack.character(c.Id, fashionOf(c));
           return (
             <li key={c.Id} className="border-b last:border-b-0">
               <button
@@ -52,7 +84,7 @@ export function CharacterList({
                 onClick={() => onSelect(c.Id)}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "grid w-full cursor-pointer grid-cols-[1fr_3rem_3.5rem_5rem] items-center gap-2 px-3 py-2 text-left text-sm tabular-nums transition-colors hover:bg-muted",
+                  "grid w-full cursor-pointer grid-cols-[1fr_3rem_3.5rem] items-center gap-2 px-3 py-2 text-left text-sm tabular-nums transition-colors hover:bg-muted",
                   active && "bg-muted font-medium shadow-[inset_3px_0_0_var(--color-primary)]",
                 )}
               >
@@ -70,7 +102,6 @@ export function CharacterList({
                 </span>
                 <span className="text-right">{c.Level ?? "–"}</span>
                 <span className="text-right">{pack.rank(c.Quality).label}</span>
-                <span className="text-right">{formatNumber(c.Ability)}</span>
               </button>
             </li>
           );

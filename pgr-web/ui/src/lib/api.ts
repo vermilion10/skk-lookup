@@ -43,9 +43,6 @@ export type CharacterShow = {
   Id: number;
   Level?: number;
   Quality?: number;
-  Grade?: number;
-  Ability?: number;
-  LiberateLv?: number;
   FashionId?: number;
   [key: string]: unknown;
 };
