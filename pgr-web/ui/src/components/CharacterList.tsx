@@ -8,7 +8,7 @@ import { PANE_SCROLL } from "@/components/SplitPanes";
 
 const SEARCH_FROM = 10;
 
-function fashionOf(c: CharacterShow) {
+export function fashionOf(c: CharacterShow) {
   const head = c.CharacterHeadInfo as { HeadFashionId?: number } | undefined;
   return c.FashionId || head?.HeadFashionId || null;
 }

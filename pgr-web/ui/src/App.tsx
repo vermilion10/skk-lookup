@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collection } from "@/components/Collection";
+import { Compare } from "@/components/Compare";
 import { History } from "@/components/History";
 import { Outfits } from "@/components/Outfits";
 import { PlayerSummary } from "@/components/PlayerSummary";
@@ -235,6 +236,15 @@ export function App() {
     refreshSessions();
   };
 
+  const candidates =
+    player.kind === "ready"
+      ? [...favourites.map((f) => ({ server: f.server, uid: String(f.uid), name: f.name ?? String(f.uid) })), ...recent].filter(
+          (c, i, all) =>
+            !(c.server === player.data.server && c.uid === String(player.data.uid)) &&
+            all.findIndex((o) => o.server === c.server && o.uid === c.uid) === i,
+        )
+      : [];
+
   const open = (srv: string, id: string) => {
     setServer(srv);
     setUid(id);
@@ -422,6 +432,14 @@ export function App() {
                   id: "outfits",
                   label: "Outfits",
                   content: <Outfits server={player.data.server} uid={String(player.data.uid)} onSettled={refreshSessions} />,
+                },
+                {
+                  id: "compare",
+                  label: "Compare",
+                  keepMounted: true,
+                  content: (
+                    <Compare player={player.data} servers={config?.servers ?? []} candidates={candidates} onSettled={refreshSessions} />
+                  ),
                 },
                 {
                   id: "history",

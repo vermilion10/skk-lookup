@@ -18,7 +18,7 @@ export function ProfileTabs({ tabs }: { tabs: ProfileTab[] }) {
 
   return (
     <>
-      <div role="tablist" aria-label="Profile sections" className="mt-4 flex gap-1 border-b">
+      <div role="tablist" aria-label="Profile sections" className="mt-4 flex overflow-x-auto sm:gap-1 overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)]">
         {tabs.map((tab, index) => (
           <button
             key={tab.id}
@@ -35,7 +35,7 @@ export function ProfileTabs({ tabs }: { tabs: ProfileTab[] }) {
             onClick={() => setActive(tab.id)}
             onKeyDown={(event) => move(event, index)}
             className={cn(
-              "-mb-px cursor-pointer border-b-2 border-transparent px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground",
+              "cursor-pointer border-b-2 border-transparent px-1.5 py-2.5 sm:px-3 text-sm text-muted-foreground hover:text-foreground",
               tab.id === active && "border-primary font-medium text-foreground",
             )}
           >

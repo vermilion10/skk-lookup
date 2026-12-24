@@ -43,7 +43,7 @@ export function Outfits({ server, uid, onSettled }: { server: string; uid: strin
   );
 }
 
-function ownedOutfits(data: OutfitsResponse) {
+export function ownedOutfits(data: OutfitsResponse) {
   return { ids: new Set(data.outfits), colors: new Set(Object.values(data.outfitColors ?? {}).flat()) };
 }
 

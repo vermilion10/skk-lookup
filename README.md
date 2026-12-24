@@ -46,6 +46,7 @@ The build step is needed once, and again after changing the interface. The serve
 - Builds load one at a time, when you open a character.
 - The **Collection** and **Outfits** tabs show a player's collectibles, character outfits and weapon coatings, and load when opened. Sections the player shows to friends only or keeps private are not requested.
 - **Add to favourites** keeps a player on the start page and records what changes between lookups: level, characters, collectibles, outfits, weapon coatings and the builds you open. The **History** tab lists the changes, and **Check for changes** fetches the profile, collection and outfits again. History is saved in `history/` on this computer and starts when the player is added.
+- The **Compare** tab puts another player next to the one you are viewing, on the same or a different server: level, achievements, characters by rank, collectibles, outfits and weapon coatings, then every showcased character. Open a character both players have to compare power, equipment, CUB and skill levels.
 - Lookups are linkable: the address keeps the server, UID and open character.
 - With an asset pack (see [pgr-pack](#pgr-pack)), names and icons replace game IDs throughout. Profiles show the portrait frame, nameplate, tower title and medals. Builds show the weapon with its resonances and Harmony, the six memories with their resonances and set bonuses, the CUB with its equipped skills, and skills grouped as in the game.
 
